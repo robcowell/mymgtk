@@ -94,6 +94,7 @@ for sound.
   pattern and sequence counts and each sample's trailing byte. Every release file saves back byte-identical
   (after the code block); of the 812 archive SNDHs, 655 load and all 186 MYM1 ones save back identical up to
   how the archive left their ends. The real maxYMiser loads an SNDH mymgtk saved.
-- **M2 still to do:** the ICE packer (byte-identical with the editor's, `sub_35b5c`); MYM.CNF; the TIME tag
-  (needs playback); importing maxYMiser's first (2005) versions' SNDHs (122 archive tunes: no INST/TRAK
-  markers; needs those versions' savers).
+- ICE packing on save: a port of the editor's packer, byte-identical with a file maxYMiser 1.67 packed
+  (docs/re/formats.md 10); round-trips all 814 corpus files. Year as maxYMiser keeps it (a Config setting).
+- **M2 still to do:** MYM.CNF (and settings); the TIME tag (needs playback); importing maxYMiser's first
+  (2005) versions' SNDHs (122 archive tunes: no INST/TRAK markers; needs those versions' savers).

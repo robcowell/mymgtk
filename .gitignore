@@ -5,3 +5,4 @@ tests/load_corpus
 orig/
 src/replay_data.c
 tests/resave
+tests/test_ice

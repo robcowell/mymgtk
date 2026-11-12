@@ -23,6 +23,7 @@ typedef struct Editor {
     int songpos;                    /* the song editor's cursor */
     int songtrack;
     gboolean ice, timed;            /* Disk Op.'s ICE and Time boxes */
+    char year[5];                   /* Config's Year: written into saved SNDHs (as maxYMiser, not the file's) */
     GPtrArray *undo, *redo;         /* MymSong snapshots */
     /* widgets */
     AdwApplicationWindow *window;

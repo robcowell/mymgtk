@@ -25,7 +25,7 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
 ```sh
 make                         # ./mymgtk [file]   (MYMGTK_PANEL=<name> opens a panel)
 tools/build-replay.sh        # reassemble data/replay/ from third_party/ (needs vasm)
-make test MYMGTK_ORIG=<unpacked MYM_V167 folder>    # loads the release's songs
+make test MYMGTK_ORIG=<unpacked MYM_V167 folder> MYMGTK_ICE=<files maxYMiser ICE-packed>
 tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/load_corpus.c src/model.o src/format.o)
 ```
 
@@ -40,7 +40,8 @@ GDK_BACKEND=x11 GDK_DEBUG=no-portals HOME=<scratch>`; drive with `xdotool` (call
 - `format.[ch]`: loading .MYS, .MYV and maxYMiser SNDH files (the editor's rules: CONV names maxYMiser, the
   data found by its MYM?INST / MYM0TRAK / MYM?DIGI markers, sample pointers followed as the replayer does).
 - `edit.[ch]`: transpose, volume, remap, copy, expand/shrink, zap, sample gain and sign (no GTK).
-- `ice.[ch]`: Pack-Ice depacking. `replay_data.c` (generated): the 1.67 SNDH code block.
+- `ice.[ch]`: Pack-Ice depacking, and packing as the editor packs (a line-by-line port of `sub_35b5c`;
+  byte-identical with maxYMiser's own output: keep it so). `replay_data.c` (generated): the 1.67 SNDH code block.
 - `ui.h`, `main.c` (the window in maxYMiser's layout, undo by snapshots, loading), `panels.c` (the panel area
   and its buttons: About, Help, Normal = the song editor, Config, Zap/Pack, Transps., Adv.Edit, Disk Op.,
   S.E.Ext.), `patternview.c` (the channels: custom-drawn, FT2 keys), `songview.c` (the 2-D song list),

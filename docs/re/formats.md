@@ -561,3 +561,17 @@ exit, `+8` play, `+$C` global volume (d0 0..127), `+$10` play note (d0 note, d1 
 
 Not verifiable with the material here: anything specific to files saved by 1.67 (trailer, MYM3.MYI, the
 1.67 code blob in a real save).
+
+## 10. Checked against a real 1.67 save (2026-11-12)
+
+maxYMiser 1.67, run in Hatari, saved TUNES/CHP4CASH.SND as an ICE-packed SNDH (Disk Op., ICE ticked). [V]
+
+- **ICE**: the editor writes the plain file, reads it back and packs it (`sub_350de` -> `sub_35b5c`). mymgtk's
+  port of the packer (`src/ice.c`) repacks the depacked file into exactly the editor's packed file
+  (76792 -> 20611 bytes). Header: `ICE!`, packed length (header included), unpacked length.
+- **The 1.67 SNDH** is 76792 bytes, ends with `Ey up Grazey!!`, and matches mymgtk's save of the same tune
+  everywhere after the code block except the tracker state's run-time bytes (song and pattern position,
+  current/next patterns, track positions, speed counter, scroll), which hold whatever the editor was doing.
+  The code block differs from the static image in its variables (a live dump), as 6.3 says.
+- **YEAR** is the editor's Config year (its default is the release year, 2025), not the loaded file's:
+  `sub_346fc` doesn't read YEAR. mymgtk keeps a Config year (default: this year) and writes it likewise.

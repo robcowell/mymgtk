@@ -142,6 +142,7 @@ void ed_new_song(Editor *e, MymSong *s, const char *path)
 {
     mym_free(e->song);
     e->song = s;
+    g_strlcpy(s->year, e->year, sizeof s->year);     /* (maxYMiser ignores a loaded file's YEAR) */
     g_free(e->path);
     e->path = path ? g_strdup(path) : NULL;
     e->dirty = FALSE;
@@ -329,6 +330,10 @@ int main(int argc, char **argv)
 {
     E.song = mym_new();
     E.mark_track = -1;
+    GDateTime *now = g_date_time_new_now_local();
+    g_snprintf(E.year, sizeof E.year, "%04d", g_date_time_get_year(now));
+    g_date_time_unref(now);
+    g_strlcpy(E.song->year, E.year, sizeof E.song->year);
     E.undo = g_ptr_array_new_with_free_func(snapshot_free);
     E.redo = g_ptr_array_new_with_free_func(snapshot_free);
     AdwApplication *app = adw_application_new("io.github.robcowell.mymgtk", G_APPLICATION_HANDLES_OPEN |

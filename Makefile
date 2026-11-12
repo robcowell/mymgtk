@@ -30,8 +30,13 @@ $(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h
 tests/test_format: tests/test_format.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
-test: tests/test_format
+tests/test_ice: tests/test_ice.c $(ENGINE)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+# MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
+test: tests/test_format tests/test_ice
 	tests/test_format
+	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
 	rm -f mymgtk src/*.o src/replay_data.c tests/test_format tests/load_corpus

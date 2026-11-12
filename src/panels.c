@@ -6,6 +6,7 @@
 
 #include "edit.h"
 #include "format.h"
+#include "ice.h"
 #include "ui.h"
 #include "widgets.h"
 
@@ -342,8 +343,8 @@ static void cfg_year_changed(GtkEditable *ed, gpointer d)
 {
     (void)d;
     if (filling) return;
-    g_strlcpy(E->song->year, gtk_editable_get_text(ed), sizeof E->song->year);
-    E->dirty = TRUE;
+    g_strlcpy(E->year, gtk_editable_get_text(ed), sizeof E->year);
+    g_strlcpy(E->song->year, E->year, sizeof E->song->year);
 }
 
 static GtkWidget *config_panel(void)
@@ -660,6 +661,8 @@ static void disk_status(const char *fmt, const char *a, const char *b)
     g_free(t);
 }
 
+static void ice_toggled(GtkCheckButton *c, gpointer d) { (void)d; E->ice = gtk_check_button_get_active(c); }
+
 static void saved(GObject *src, GAsyncResult *res, gpointer d)
 {
     FileKind k = GPOINTER_TO_INT(d);
@@ -673,6 +676,13 @@ static void saved(GObject *src, GAsyncResult *res, gpointer d)
     case F_VOICES: mym_save_myv(E->song, &b); break;
     case F_SONG: mym_save_mys(E->song, &b); break;
     case F_INST: mym_save_myi(E->song, E->song->state[ST_CURINST] ? E->song->state[ST_CURINST] : 1, &b); break;
+    }
+    if (E->ice) {                                     /* packed as maxYMiser packs (ice.c) */
+        size_t n;
+        uint8_t *packed = ice_pack(b.data, b.len, &n);
+        buf_free(&b);
+        b.data = packed;
+        b.len = b.cap = n;
     }
     if (mym_write_file(path, &b)) {
         disk_status("Disk op: saved %s%s", base, NULL);
@@ -740,7 +750,6 @@ static void loaded(GObject *src, GAsyncResult *res, gpointer d)
             const uint8_t *data = (const uint8_t *)bytes;
             uint8_t *unpacked = NULL;
             if (n >= 4 && !memcmp(bytes, "ICE!", 4)) {
-                extern uint8_t *ice_depack(const uint8_t *in, size_t len, size_t *outlen);
                 size_t raw;
                 unpacked = ice_depack(data, n, &raw);
                 if (unpacked) { data = unpacked; n = raw; }
@@ -812,7 +821,9 @@ static GtkWidget *diskop_panel(void)
             GtkWidget *t = gtk_check_button_new_with_label("Time");
             later(t, "Saving the play time as the SNDH's length needs playback (milestone 3)");
             GtkWidget *ice = gtk_check_button_new_with_label("ICE");
-            later(ice, "ICE packing on save comes next (loading packed files works)");
+            gtk_widget_set_tooltip_text(ice, "Pack the next files saved with ICE, as maxYMiser does (smaller; any "
+                                             "SNDH player unpacks them)");
+            g_signal_connect(ice, "toggled", G_CALLBACK(ice_toggled), NULL);
             gtk_box_append(GTK_BOX(opts), t);
             gtk_box_append(GTK_BOX(opts), ice);
             gtk_box_append(GTK_BOX(c), opts);
@@ -946,7 +957,7 @@ void ed_refresh_panels(Editor *e)
     }
     gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_ctrl), (s->state[0x1F] & 4) != 0);
     hexfield_set(cfg_lat, s->state[0x39]);
-    gtk_editable_set_text(GTK_EDITABLE(cfg_year), s->year);
+    gtk_editable_set_text(GTK_EDITABLE(cfg_year), e->year);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(paste[MIN(s->state[ST_PASTEMODE], 2)]), TRUE);
     for (int i = 0; i < 7; i++)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mask[i]), (s->state[ST_COLMASK] >> i) & 1);
