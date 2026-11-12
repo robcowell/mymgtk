@@ -5,13 +5,25 @@ GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
 ENGINE := src/model.o src/format.o src/ice.o src/edit.o
-UI := src/main.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o
-DATA := src/replay_data.o
+UI := src/main.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
+DATA := src/replay_data.o src/replay_bin.o
+SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
+SDL_LIBS := $(shell pkg-config --libs sdl2)
+# the sound chips (M3); no GTK
+CHIPS := src/engine/ym2149.o src/engine/mfp.o src/engine/dmasound.o
+
+# Musashi, the 68000 (github.com/kstenerud/Musashi, not vendored): MUSASHI=<its clone>. Built here with our
+# configuration (src/engine/m68kconf_mym.h: a plain 68000, interrupt acknowledge and TRAP handled by st.c).
+MUSASHI ?= $(HOME)/code/Musashi
+MBUILD := build/musashi
+MUSASHI_CFLAGS := -I$(MUSASHI) -I$(MBUILD) -Isrc/engine -DMUSASHI_CNF='"m68kconf_mym.h"'
+MUSASHI_OBJS := $(MBUILD)/m68kcpu.o $(MBUILD)/m68kops.o $(MBUILD)/m68kdasm.o $(MBUILD)/softfloat.o
+SOUND := src/engine/st.o src/engine/player.o $(CHIPS) $(MUSASHI_OBJS)
 
 all: mymgtk
 
-mymgtk: $(ENGINE) $(UI) $(DATA)
-	$(CC) -o $@ $^ $(GTK_LIBS) -lm
+mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND)
+	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) -lpthread -lm
 
 # the engine has no GTK
 $(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h
@@ -21,11 +33,17 @@ $(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h
 src/replay_data.c: data/replay/sndh-1.67.bin tools/bin2c.py
 	python3 tools/bin2c.py $< replay_sndh167 > $@
 
+src/replay_bin.c: data/replay/MYM_REPL-1.67.bin tools/bin2c.py
+	python3 tools/bin2c.py $< replay_bin167 > $@
+
 $(DATA): %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h
-	$(CC) $(CFLAGS) $(GTK_CFLAGS) -c -o $@ $<
+$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) -Isrc -c -o $@ $<
+
+src/engine/player.o: src/engine/player.c src/engine/player.h src/engine/st.h src/format.h src/model.h
+	$(CC) $(CFLAGS) -Isrc -c -o $@ $<
 
 tests/test_format: tests/test_format.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
@@ -33,12 +51,49 @@ tests/test_format: tests/test_format.c $(ENGINE)
 tests/test_ice: tests/test_ice.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
+$(CHIPS): %.o: %.c src/engine/ym2149.h src/engine/mfp.h src/engine/dmasound.h src/engine/clocks.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(MUSASHI)/m68k_in.c:
+	@echo "Musashi isn't at $(MUSASHI): git clone https://github.com/kstenerud/Musashi $(MUSASHI) (or make MUSASHI=<dir>)"; false
+
+$(MBUILD)/m68kops.c $(MBUILD)/m68kops.h: $(MUSASHI)/m68k_in.c $(MUSASHI)/m68kmake.c
+	mkdir -p $(MBUILD)
+	$(CC) -O2 -o $(MBUILD)/m68kmake $(MUSASHI)/m68kmake.c
+	$(MBUILD)/m68kmake $(MBUILD) $(MUSASHI)/m68k_in.c
+
+$(MBUILD)/m68kcpu.o $(MBUILD)/m68kdasm.o: $(MBUILD)/%.o: $(MUSASHI)/%.c $(MBUILD)/m68kops.h src/engine/m68kconf_mym.h
+	$(CC) -O2 -w $(MUSASHI_CFLAGS) -c -o $@ $<
+
+$(MBUILD)/m68kops.o: $(MBUILD)/m68kops.c src/engine/m68kconf_mym.h
+	$(CC) -O2 -w $(MUSASHI_CFLAGS) -c -o $@ $<
+
+$(MBUILD)/softfloat.o: $(MUSASHI)/softfloat/softfloat.c
+	$(CC) -O2 -w -I$(MUSASHI) -c -o $@ $<
+
+src/engine/st.o: src/engine/st.c src/engine/st.h src/engine/m68kconf_mym.h $(MBUILD)/m68kops.h
+	$(CC) $(CFLAGS) $(MUSASHI_CFLAGS) -c -o $@ $<
+
+tests/play_wav: tests/play_wav.c src/engine/st.o $(CHIPS) $(MUSASHI_OBJS)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+tests/test_player: tests/test_player.c $(SOUND) $(ENGINE) src/replay_bin.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
+
+CHIP_TESTS := tests/test_ym tests/test_mfp tests/test_dma
+$(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: tests/test_format tests/test_ice
+test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player
+	tests/test_player
+	tests/test_ym
+	tests/test_mfp
+	tests/test_dma
 	tests/test_format
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -f mymgtk src/*.o src/replay_data.c tests/test_format tests/load_corpus
+	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys $(CHIP_TESTS)
 
 .PHONY: all clean test

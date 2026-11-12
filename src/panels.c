@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "edit.h"
+#include "engine/player.h"
 #include "format.h"
 #include "ice.h"
 #include "ui.h"
@@ -169,7 +170,7 @@ static GtkWidget *help_panel(void)
 }
 
 /* ---------------------------------------------------------------- Normal (the song editor) */
-static GtkWidget *modebtn, *timelbl;
+static GtkWidget *modebtn;
 
 static void song_field(GtkWidget *w, int v, gpointer data)
 {
@@ -197,6 +198,7 @@ static void mute_toggled(GtkToggleButton *b, gpointer d)
     MymSong *s = E->song;
     if (gtk_toggle_button_get_active(b)) s->state[ST_MUTES] |= (uint8_t)(1 << t);
     else s->state[ST_MUTES] &= (uint8_t)~(1 << t);
+    if (E->sound) player_sync(s);
     pattern_view_redraw(E);
 }
 
@@ -204,6 +206,7 @@ static void mode_clicked(GtkButton *b, gpointer d)
 {
     (void)b; (void)d;
     E->song->state[ST_JAM] ^= 1;
+    if (E->sound) player_sync(E->song);
     ed_refresh_controls(E);
 }
 
@@ -266,8 +269,9 @@ static GtkWidget *normal_panel(void)
     g_signal_connect(modebtn, "clicked", G_CALLBACK(mode_clicked), NULL);
     gtk_grid_attach(GTK_GRID(right), modebtn, 0, 3, 2, 1);
     gtk_grid_attach(GTK_GRID(right), small_label("Time"), 0, 4, 1, 1);
-    timelbl = small_label("0:00");
-    gtk_grid_attach(GTK_GRID(right), timelbl, 1, 4, 1, 1);
+    E->time = small_label("0:00");
+    gtk_widget_set_tooltip_text(E->time, "The play clock, from PLAY; Disk Op. saves it as the SNDH's length when Time is ticked");
+    gtk_grid_attach(GTK_GRID(right), E->time, 1, 4, 1, 1);
     gtk_grid_attach(GTK_GRID(right), small_label("Zync"), 0, 5, 1, 1);
     E->zync = small_label("00");
     gtk_widget_set_tooltip_text(E->zync, "The demo sync code the Z effect last set");
@@ -683,6 +687,7 @@ static void disk_status(const char *fmt, const char *a, const char *b)
 }
 
 static void ice_toggled(GtkCheckButton *c, gpointer d) { (void)d; E->ice = gtk_check_button_get_active(c); }
+static void time_toggled(GtkCheckButton *c, gpointer d) { (void)d; E->timed = gtk_check_button_get_active(c); }
 
 static void saved(GObject *src, GAsyncResult *res, gpointer d)
 {
@@ -693,7 +698,7 @@ static void saved(GObject *src, GAsyncResult *res, gpointer d)
     char *base = g_path_get_basename(path);
     Buf b = {0};
     switch (k) {
-    case F_SNDH: mym_save_sndh(E->song, replay_sndh167, replay_sndh167_len, TRUE, 0, &b); break;
+    case F_SNDH: mym_save_sndh(E->song, replay_sndh167, replay_sndh167_len, TRUE, E->timed ? (unsigned)E->play_seconds : 0, &b); break;
     case F_VOICES: mym_save_myv(E->song, &b); break;
     case F_SONG: mym_save_mys(E->song, &b); break;
     case F_INST: mym_save_myi(E->song, E->song->state[ST_CURINST] ? E->song->state[ST_CURINST] : 1, &b); break;
@@ -840,7 +845,9 @@ static GtkWidget *diskop_panel(void)
         if (save) {
             GtkWidget *opts = hbox(8);
             GtkWidget *t = gtk_check_button_new_with_label("Time");
-            later(t, "Saving the play time as the SNDH's length needs playback (milestone 3)");
+            gtk_widget_set_tooltip_text(t, "Save the play clock (Normal's Time: play the song to its end, then stop) as "
+                                           "the SNDH's length");
+            g_signal_connect(t, "toggled", G_CALLBACK(time_toggled), NULL);
             GtkWidget *ice = gtk_check_button_new_with_label("ICE");
             gtk_widget_set_tooltip_text(ice, "Pack the next files saved with ICE, as maxYMiser does (smaller; any "
                                              "SNDH player unpacks them)");
@@ -959,7 +966,14 @@ static void rec_clicked(GtkButton *b, gpointer d)
     gtk_widget_grab_focus(E->pattern);
 }
 
-static void stop_clicked(GtkButton *b, gpointer d) { (void)b; (void)d; ed_set_edit(E, FALSE); }
+static void stop_clicked(GtkButton *b, gpointer d) { (void)b; (void)d; ed_stop(E); ed_set_edit(E, FALSE); }
+
+static void play_clicked(GtkButton *b, gpointer d)
+{
+    (void)b;
+    ed_play(E, FALSE, GPOINTER_TO_INT(d));
+    gtk_widget_grab_focus(E->pattern);
+}
 
 void ed_refresh_panels(Editor *e)
 {
@@ -1021,10 +1035,10 @@ GtkWidget *panels_new(Editor *e)
     static const char *N1[7] = {"about", "help", "normal", "config", "zap", "transps", "advedit"};
     for (int i = 0; i < 7; i++)
         gtk_grid_attach(GTK_GRID(grid), flat_button(L1[i], NULL, G_CALLBACK(show_clicked), (gpointer)N1[i]), 0, i, 1, 1);
-    GtkWidget *play = flat_button("PLAY SNG", NULL, NULL, NULL);
-    later(play, "Playback comes with the sound engine (milestone 3)");
-    GtkWidget *playp = flat_button("PLAY PTN", NULL, NULL, NULL);
-    later(playp, "Playback comes with the sound engine (milestone 3)");
+    GtkWidget *play = flat_button("PLAY SNG", "Play the song from the song position (Return; Ctrl+Return from the top)",
+                                  G_CALLBACK(play_clicked), GINT_TO_POINTER(0));
+    GtkWidget *playp = flat_button("PLAY PTN", "Play the patterns shown, looping (the key left of 1)",
+                                   G_CALLBACK(play_clicked), GINT_TO_POINTER(1));
     gtk_grid_attach(GTK_GRID(grid), play, 1, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), playp, 1, 1, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), flat_button("STOP", "Stop (and stop recording)", G_CALLBACK(stop_clicked), NULL), 1, 2, 1, 1);

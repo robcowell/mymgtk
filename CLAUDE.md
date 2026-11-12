@@ -18,7 +18,12 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
   running in Hatari before changing where things are.
 - gwEm's replayer is public domain (`third_party/maxYMiser_replay-1.67`); `tools/build-replay.sh` assembles it
   into `data/replay/` (committed). The editor isn't: never copy bytes or text from it (our help text is ours).
-- `src/model.*`, `src/format.*` (and later the engine) have no GTK; only the UI files include it.
+- `src/model.*`, `src/format.*` and `src/engine/` have no GTK; only the UI files include it.
+- Sound must match the ST: the YM2149 and DMA/LMC1992 code is a port of Hatari 2.4.1 (GPL-2.0-or-later,
+  `third_party/hatari/`; mymgtk is GPL-3.0-or-later). Keep it a port: change it only to follow Hatari, and
+  check with `tools/hatari-compare.sh` (docs/sound.md has the last results).
+- Musashi (the 68000) is used from its clone (`MUSASHI=`, default `~/code/Musashi`), configured by
+  `src/engine/m68kconf_mym.h` and built into `build/musashi/`; not vendored.
 
 ## Build and test
 
@@ -27,9 +32,12 @@ make                         # ./mymgtk [file]   (MYMGTK_PANEL=<name> opens a pa
 tools/build-replay.sh        # reassemble data/replay/ from third_party/ (needs vasm)
 make test MYMGTK_ORIG=<unpacked MYM_V167 folder> MYMGTK_ICE=<files maxYMiser ICE-packed>
 tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/load_corpus.c src/model.o src/format.o)
+make tests/play_wav tests/tomys
+tests/play_wav REPLAY.BIN SONG.MYV SONG.MYS SECONDS OUT.WAV [TC]   # MYM_TRACE=<file> logs YM writes, MYM_RATE=<Hz>
+tools/hatari-compare.sh SONG [DIR]   # the engine against Hatari (needs vasm, hatari, TOS, ffmpeg, PYTHON with numpy)
 ```
 
-GUI checks without touching Rob's desktop: `Xephyr :7 -screen 1400x900 &`, then run with `DISPLAY=:7
+GUI checks without touching Rob's desktop (and `SDL_AUDIODRIVER=dummy` so nothing plays): `Xephyr :7 -screen 1400x900 &`, then run with `DISPLAY=:7
 GDK_BACKEND=x11 GDK_DEBUG=no-portals HOME=<scratch>`; drive with `xdotool` (call `windowfocus` first);
 `MYMGTK_SCREENSHOT=<png>` (and `MYMGTK_SCREENSHOT_AFTER=<ms>`) saves the window and quits.
 
@@ -46,3 +54,9 @@ GDK_BACKEND=x11 GDK_DEBUG=no-portals HOME=<scratch>`; drive with `xdotool` (call
   and its buttons: About, Help, Normal = the song editor, Config, Zap/Pack, Transps., Adv.Edit, Disk Op.,
   S.E.Ext.), `patternview.c` (the channels: custom-drawn, FT2 keys), `songview.c` (the 2-D song list),
   `instpanel.c` (the instrument selector and editor, DIGIDRUMS, the sequence editor), `widgets.c` (hex fields).
+- `engine/` (docs/sound.md): `st.c` the machine (Musashi + RAM + the chips on the bus, timer C calling the
+  replayer at the TC rate, GEMDOS in C), `mfp.c`, `ym2149.c`, `dmasound.c` (the last two from Hatari),
+  `clocks.h` (the STe's clocks), `player.c` (play, stop, jam, sync settings, position, play clock; locked).
+  `audio.c`: SDL2 output. Facts: the binary replayer (`MYM_REPL`, BUILD_BIN=1) runs instruments only while
+  playing (stopped = an empty pattern playing); it waits on the microwire's rotating mask; saving clears the
+  mutes byte (state $25), so the player copies the live settings bytes after loading.

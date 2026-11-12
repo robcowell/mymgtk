@@ -9,7 +9,17 @@ FastTracker 2 keys), the song editor with its preset patterns, the instrument ba
 sequences, parameters, digidrums), the sequence editor, transpose, remap, expand/shrink, zap, undo; loading and
 saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (ICE-packed files load).
 
+- **Sound** (`docs/sound.md`): gwEm's replayer runs on an emulated STe (Musashi's 68000, the MFP's timers, the
+  YM2149 and the DMA sound as Hatari has them), so songs, timer effects and digidrums sound as on the ST. Play
+  the song or a pattern, jam notes as you type, mute tracks, follow playback; checked against Hatari with
+  `tools/hatari-compare.sh`.
+
 gwEm's replayer (public domain) is in `third_party/`; saved SNDH files carry it, assembled from that source.
+The YM2149 and STe sound emulation is ported from Hatari (GPL-2.0-or-later, `third_party/hatari/`); mymgtk is
+licensed GPL-3.0-or-later (`LICENSE`).
+
+Building needs GTK 4, libadwaita, SDL2 and a clone of Musashi
+(`git clone https://github.com/kstenerud/Musashi ~/code/Musashi`, or `make MUSASHI=<dir>`).
 
 maxYMiser is © gwEm (Gareth Morris); this is an independent editor for its files. Music made with maxYMiser's
 sound should credit maxYMiser, as its licence asks.

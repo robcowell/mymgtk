@@ -33,6 +33,13 @@ typedef struct Editor {
     GtkWidget *add, *editvol, *length, *repeat, *speed, *tc, *bpm, *zync;
     GtkWidget *mutes[MYM_TRACKS];
     GtkWidget *rec_song, *rec_pattern;
+    /* playback (M3) */
+    gboolean sound;                 /* the audio output is open */
+    gboolean stale;                 /* the song changed since it went into the player */
+    gboolean playing;
+    int play_pos, play_row;         /* where the replayer is */
+    int play_seconds;               /* the play clock (Normal's Time; Disk Op.'s Time saves it) */
+    GtkWidget *time;
 } Editor;
 
 int track_columns(int track);
@@ -66,6 +73,10 @@ void inst_panel_refresh(Editor *e);
 GtkWidget *inst_selector_new(Editor *e);    /* (its top: names and banks) */
 int inst_panel_sample(void);                /* the DIGIDRUMS sample slot (0..7) */
 void ed_refresh_panels(Editor *e);
+/* playback: the replayer in the emulated ST (engine/player.h) */
+void ed_play(Editor *e, gboolean from_top, gboolean pattern);
+void ed_stop(Editor *e);
+void ed_jam(Editor *e, int note, int track, gboolean second);   /* a note as you type it */
 void seq_panel_refresh(Editor *e);
 GtkWidget *panels_new(Editor *e);           /* the panel area and the buttons */
 void panels_show(Editor *e, const char *name);

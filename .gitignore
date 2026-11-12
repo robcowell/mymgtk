@@ -6,3 +6,12 @@ orig/
 src/replay_data.c
 tests/resave
 tests/test_ice
+src/engine/*.o
+tests/test_mfp
+tests/test_dma
+tests/test_ym
+build/
+tests/play_wav
+tests/tomys
+src/replay_bin.c
+tests/test_player

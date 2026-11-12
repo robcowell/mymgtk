@@ -1,0 +1,29 @@
+/* Playback for the editor: the song in the emulated ST, played by gwEm's binary replayer (st.h). Like
+ * maxYMiser, the song's tracker state lives in the replayer's memory: playing, stopping and jamming are the
+ * replayer's own calls, and the editor's settings (mutes, speed, jam mode, edit volume) are copied into that
+ * state as they change. Every call locks; player_render is for the audio thread. No GTK. */
+#ifndef MYM_PLAYER_H
+#define MYM_PLAYER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "model.h"
+
+void player_open(uint32_t output_rate);
+/* the song into the machine, the replayer initialised and stopped (ready to jam: it plays an empty pattern) */
+const char *player_load(const MymSong *s);
+/* (re)load s and play from a song position; pattern: loop the patterns shown (the state's current patterns) */
+const char *player_play(const MymSong *s, int songpos, bool pattern);
+void player_stop(void);
+void player_note(int note, int inst, int track);       /* manual play (the replayer's manualplaynote) */
+void player_sync(const MymSong *s);                    /* the live settings into the replayer's state */
+bool player_position(int *songpos, int *row);          /* true while playing */
+bool player_loaded(void);
+void player_render(float *out, int frames);            /* stereo, interleaved */
+const char *player_error(void);
+/* the play clock (Normal's Time): seconds of emulated time since PLAY, held at STOP; Disk Op. saves it as the
+ * SNDH's TIME when Time is ticked, as maxYMiser does */
+double player_clock(void);
+
+#endif

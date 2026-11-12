@@ -118,6 +118,11 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             set_rgb(cr, 0, 0, 0, 0);
         cairo_rectangle(cr, 0, y, w, v->ch);
         cairo_fill(cr);
+        if (e->playing && row == e->play_row && e->play_pos == e->songpos) {   /* the row playing */
+            set_rgb(cr, 0.95, 0.75, 0.30, 0.30);
+            cairo_rectangle(cr, 0, y, w, v->ch);
+            cairo_fill(cr);
+        }
         char num[4];
         g_snprintf(num, 4, "%02X", row);
         set_rgb(cr, fg.red, fg.green, fg.blue, row % 4 == 0 ? 0.9 : 0.5);
@@ -394,7 +399,10 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
     case GDK_KEY_Page_Down: e->row = MIN(MYM_ROWS - 1, e->row + 16); break;
     case GDK_KEY_Home: e->row = 0; break;
     case GDK_KEY_End: e->row = MYM_ROWS - 1; break;
-    case GDK_KEY_space: ed_set_edit(e, !e->edit); break;
+    case GDK_KEY_space:                       /* Stop/Edit: stops playback, else records or not */
+        if (e->playing) ed_stop(e);
+        else ed_set_edit(e, !e->edit);
+        break;
     case GDK_KEY_Escape: e->mark_track = -1; break;
     case GDK_KEY_F1: case GDK_KEY_F2: case GDK_KEY_F3: case GDK_KEY_F4:
     case GDK_KEY_F5: case GDK_KEY_F6: case GDK_KEY_F7: case GDK_KEY_F8:
@@ -419,11 +427,17 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
     default:
         if (ctrl || alt)
             return FALSE;
-        if (!e->edit) {
-            if (note_key(gdk_keyval_to_lower(kv)) >= 0)
-                ed_status(e, "Space switches to editing (notes are written at the cursor)");
-            return FALSE;
+        {
+            int semi = note_key(gdk_keyval_to_lower(kv));
+            gboolean notecol = e->track < MYM_YM_TRACKS ? e->col == YC_NOTE : (e->col == DC_NOTE1 || e->col == DC_NOTE2);
+            if (semi >= 0 && notecol) {                 /* the note sounds as you type it (jam) */
+                int note = (s->state[ST_OCTAVE] + 1) * 12 + semi;
+                if (note <= MYM_NOTE_MAX)
+                    ed_jam(e, note, e->track, e->col == DC_NOTE2);
+            }
         }
+        if (!e->edit)
+            return note_key(gdk_keyval_to_lower(kv)) >= 0;
         ed_checkpoint(e);
         if (!edit_key(e, kv, mods)) {
             g_ptr_array_remove_index(e->undo, e->undo->len - 1);     /* (no change: no undo step) */

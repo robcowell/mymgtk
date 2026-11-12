@@ -83,7 +83,6 @@ for sound.
 - The final name (not "maxYMiser": the app isn't gwEm's).
 - The editor itself (not the replayer) may not be modified or redistributed: only notes about it are in the
   repo, and the help text is our own.
-- Musashi (or another cycle-counted 68000 core) for M3: ask Rob how to get it.
 
 ## Progress
 
@@ -98,5 +97,13 @@ for sound.
   (docs/re/formats.md 10); round-trips all 814 corpus files. Year as maxYMiser keeps it (a Config setting).
 - MYM.CNF: maxYMiser's own format (checked on a file it saved), kept in ~/.config/mymgtk; Save CNF, Reload,
   the editor's defaults.
-- **M2 still to do:** the TIME tag (needs playback, M3); importing maxYMiser's first (2005) versions' SNDHs
+- **M2 still to do:** importing maxYMiser's first (2005) versions' SNDHs
   (122 archive tunes: no INST/TRAK markers; needs those versions' savers).
+- **M3** (sound): done. gwEm's binary replayer on Musashi's 68000 in an emulated STe (`src/engine/`,
+  `docs/sound.md`): the MFP's timers, the YM2149 and DMA/LMC1992 ported from Hatari 2.4.1 (Rob chose Hatari's
+  measured table; mymgtk is GPL-3.0-or-later). Play song / pattern (from a position), stop, jam notes as typed,
+  mutes, settings live, the pattern following, Normal's play clock saved as the SNDH TIME (as the editor:
+  `sub_342cc` writes the clock's three digits). Checked against Hatari (`tools/hatari-compare.sh`): YM writes
+  identical, timer periods equal, sound within 0.3 dB. SDL2 output.
+- **M3 left for later:** edits reaching the replayer while it plays (now: at the next play); exporting WAV
+  from the UI (`tests/play_wav` renders one); "play pattern from the cursor row" (Shift+`).
