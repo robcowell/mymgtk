@@ -1,0 +1,272 @@
+2cdf4 Keys (1/8)
+2ce00 ----------
+2ce0c     >Cursor  Moves<
+2ce23 Help    Jump 16 upwards
+2ce3c Undo       Jump 16 down
+2ce55 ClrHome Jump to pos $00
+2ce6e Tab         Next column
+2ce87 Shift+Tab   Prev column
+2cea0 Alt+QWERT  Jump to chan
+2cebe Keys (2/8) 
+2cecb ----------
+2ced7    >Cut/Copy/Paste<
+2ceee Del     Del note or vol
+2cf07 Sh+Del  Del note+vol+fx
+2cf20 CtrlDel   Delete vol+fx
+2cf39 Alt+Del  Delete effects
+2cf52 Insert      Insert note
+2cf6b Shft+Return Insert note
+2cf84 Ctrl+Ins    Insert line
+2cf9d BackSpace Del prev note
+2cfb6 Ctrl+BS   Del prev line
+2cfcf Alt+Cursor   Mark block
+2cfea Keys (3/8)
+2cff6 ----------
+2d002    >Cut/Copy/Paste<
+2d019 Shift+F3      Cut track
+2d032 Shift+F4     Copy track
+2d04b Shift+F5    Paste track
+2d064 Ctrl+F3     Cut pattern
+2d07d Ctrl+F4    Copy pattern
+2d096 Ctrl+F5   Paste pattern
+2d0af Alt+F3        Cut block
+2d0c8 Alt+F4       Copy block
+2d0e1 Alt+F5      Paste block
+2d0fa F3-5 Edits in song mode
+2d114 Keys (4/8)
+2d120 ----------
+2d12c       >Playback<
+2d13e Return     Play song...
+2d157  +Ctrl      ...from top
+2d170 Tilde   Play pattern...
+2d189  +Shft      ...from pos
+2d1a2 Rght shft Rec/play patt
+2d1bb  +Ctrl      ...from top
+2d1d4 Space         Stop/Edit
+2d1ed F10      *Jam mode* :))
+2d206 Shft+F10 *Jam mode* off
+2d21f Ctrl+L/R  Move song pos
+2d238 Shft+L/R    Change patt
+2d252 Keys (5/8)
+2d25e ----------
+2d26a     >Miscellaneous<
+2d281 F1..F8    Select octave
+2d29a F9      Drum entry mode
+2d2b3 `        Increase 'add'
+2d2cc Shift+`  Decrease 'add'
+2d2e5 Shift+S   Toggle scroll
+2d2fe CapsLock       Note off
+2d317 Shft+N   One empty patt
+2d330 Ctrl+N Four empty patts
+2d349 Shft+QWERT  Track mutes
+2d364 Keys (6/8)
+2d370 ----------
+2d37c    >Panel Switching<
+2d39b A Adv.edit   B    aBout
+2d3b4 C   Config   D Disk op.
+2d3cd E S.E.Ext.   F Fast lod
+2d3e6 H     Help   L  seq Len
+2d3ff O sOng edt   P  seq reP
+2d418 Q seQ edit   R   Redraw
+2d431 S fast Sav   T Transps.
+2d44a U  seq nUm   V  Vol seq
+2d463 X   normal   Z Zap/pack
+2d47e Keys (7/8)
+2d48a ----------
+2d496   >Instrument Select<
+2d4ad    (numeric  keypad)
+2d4c3 ()/*   Select inst bank
+2d4dc Enter  Select inst bank
+2d4f5 0        Select no inst
+2d50e 1-8 Select inst in bank
+2d527 .      Clear instrument
+2d540 -   Previous instrument
+2d559 +       Next instrument
+2d574 Ctl/Sft+up    Prev inst
+2d58d Ctl/Sft+down  Next inst
+2d5a8 Keys (8/8)
+2d5b4 ----------
+2d5c0       >Transpose<
+2d5d5 Sft+F7/8 Curr inst trak
+2d5ee Ctl+F7/8 Curr inst patt
+2d607 Alt+F7/8 Curr inst blok
+2d620 Shft+F1/2 All inst trak
+2d639 Ctrl+F1/2 All inst patt
+2d652 Alt+F1/2 All inst block
+2d66c Effects (1/4)
+2d67b -------------
+2d68d 1     set porta + flags
+2d6a6 2  set arpeggio + flags
+2d6bf 3   set vibrato + flags
+2d6d8 4 set transpose + flags
+2d6f1 5  set fix freq + flags
+2d70a 6   set fix det + flags
+2d725 7     pwm s7ide + value
+2d73e   $80 = pwm s7ide reset
+2d757 8      8wm seq + number
+2d770 9   9ulse width + value
+2d78a Effects (2/4)
+2d799 -------------
+2d7aa A Arpeggio seq + number
+2d7c3 B         pattern Break
+2d7dc C    start synC + value
+2d7f5 D Detune coarse + value
+2d80e E   dEtune fine + value
+2d827 F Fix freq seq + number
+2d840 G  diGi sample + number
+2d859 H   pitcH slide + value
+2d872 I    tImer seq + number
+2d892 Effects (3/4)
+2d8a1 -------------
+2d8b5 L   voLume seq + number
+2d8ce M    Mixer seq + number
+2d8e7 N    Noise seq + number
+2d900 O nOise transp + amount
+2d919 P     Portamento + rate
+2d932 Q  seQuence speed + val
+2d94b R     digi Rate + value
+2d964 S    song Speed + value
+2d97d T    Transpose + amount
+2d99a Effects (4/4)
+2d9a9 -------------
+2d9ba U Uwire (LMC1992) + val
+2d9d3    U00->06->0C     bass
+2d9ec    U10->16->1C   treble
+2da05    U80->A0       volume
+2da1e    UC0->D0->E0      pan
+2da37 V Vibrato sequ + number
+2da50 W buzzer Waveform + val
+2da69 X    eXtra 2/3 step arp
+2da82 Y   dYnamic timer alloc
+2da9b Z     demo Zync + value
+2dab6 YM Ref (1/4)
+2dac4 ------------
+2dad2 >Buzzer<    >Volumes<
+2daeb 0-3 \___  0=.000 8=.069
+2db04 4-7 /|__  1=.005 9=.095
+2db1d 8   \|\|  2=.008 A=.139
+2db36 9   \___  3=.012 B=.191
+2db4f A   \/\/  4=.018 C=.287
+2db68 B   \|    5=.024 D=.407
+2db81 C   /|/|  6=.036 E=.648
+2db9a D   /     7=.048 F=1.00
+2dbb3 E   /\/\
+2dbbd F   /|__
+2dbc8 YM Ref (2/4)
+2dbd6 ------------
+2dbe4 >Mixer<
+2dbed No Sq Buz      Timer
+2dc03 .........0=off.........
+2dc1c 1=on 1=panel 1=s1ncsqua
+2dc35      wave    5=5id
+2dc49      form    9=9ulswidt
+2dc62      other=  B=syncBuzz
+2dc7b      direct  C=synCb fm
+2dc94      wave    D=Digidrum
+2dcad              E=buzEr fm
+2dcc6              F=squar Fm
+2dce0 YM Ref (3/4)
+2dcee ------------
+2dcfc >Note->frequency table<
+2dd15 square  wave  frequency
+2dd2e register values:
+2dd42 C 1 = $EEE   F#1 = $A8F
+2dd5b C#1 = $E18   G 1 = $9F7
+2dd74 D 1 = $D4D   G#1 = $968
+2dd8d D#1 = $C8E   A 1 = $8E1
+2dda6 E 1 = $BDA   A#1 = $861
+2ddbf F 1 = $B2F   B 1 = $7E9
+2ddd8       (for buzzer / 16)
+2ddf1 (for higher octave / 2)
+2de0c YM Ref (4/4)
+2de1a ------------
+2de28 >Freq<
+2de30 f_square = 125000 / reg
+2de49 f_buzz   = 7812.5 / reg
+2de64 DMA Ref (1/2)
+2de73 -------------
+2de82 >Note->frequency table<
+2de9d C 3 = 8287  F#3 = 11720
+2deb6 C#3 = 8780  G 3 = 12417
+2decf D 3 = 9302  G#3 = 13155
+2dee8 D#3 = 9855  A 3 = 13937
+2df01 E 3 = 10441 A#3 = 14766
+2df1a F 3 = 11062 B 3 = 15644
+2df35  for higher octave * 2
+2df4d  for lower octave / 2
+2df66 DMA Ref (2/2)
+2df75 -------------
+2df86  >Native replay rates<
+2dfa0   Octave 0 -> DMA off
+2dfb7   Octave 1 -> 6258Hz
+2dfcd   Octave 2 -> 12517Hz
+2dfe4   Octave 3 -> 25033Hz
+2dffb   Octave 4 -> 50066Hz
+2e016 MIDI Ref (1/6)
+2e026 --------------
+2e036      >Transmitted<     
+2e04f MIDI clock
+2e05f       >Recieved<      
+2e077 MIDI clock (if enabled)
+2e090 Song position pointer  
+2e0a9 (if MIDI clock enabled)
+2e0c2 Controllers(if enabled)
+2e0db Program change
+2e0eb Note on/off
+2e0f8 MMC start/stop
+2e10a MIDI Ref (2/6)
+2e11a --------------
+2e12a  >Tracker Controllers< 
+2e143 respond on all channels
+2e15e 16,17,18,19,20    mutes
+2e177 21           song speed
+2e190 22        song position
+2e1a9 23,24        (disabled)
+2e1c2 25     pattern position
+2e1db 26    instrument select
+2e1f4              (disabled)
+2e20d 27        mouse pointer
+2e226      (disabled in mono)
+2e240 MIDI Ref (3/6)
+2e250 --------------
+2e260 28  global noise transp
+2e279 29,30,31
+2e283   track noise transpose
+2e29e 32     global transpose
+2e2b7 33,34,35,36,37
+2e2c7         track transpose
+2e2e2 38        global volume
+2e2fb 39,40,41,42,43 
+2e30c            track volume
+2e326 MIDI Ref (4/6)
+2e336 --------------
+2e348 44,45,46,47 
+2e356            next pattern
+2e371 48     microwire volume
+2e38a 49        microwire pan
+2e3a3 50       microwire bass
+2e3bc 51     microwire treble
+2e3d8 MIDI Ref (5/6)
+2e3e8 --------------
+2e3f8 >Instrument Controller<
+2e411   respond on specific 
+2e429        channels        
+2e444 60      volume sequence
+2e45d 61    arpeggio sequence
+2e476 62     vibrato sequence
+2e48f 63       mixer sequence
+2e4a8 64       noise sequence
+2e4c1 65  fixed freq sequence
+2e4da 66       timer sequence
+2e4f3 67         pwm sequence
+2e50e MIDI Ref (6/6)
+2e51e --------------
+2e530 109   instrument volume
+2e549 110      sequence speed
+2e562 111         digi sample
+2e57b 112           digi rate
+2e594 113     buzzer waveform
+2e5ad 114          start sync
+2e5c6 115         coarse tune
+2e5df 116           fine tune
+2e5f8 117         pulse width

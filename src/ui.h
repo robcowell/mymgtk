@@ -1,0 +1,58 @@
+/* The editor's state and the parts of the window. Only the ui files include GTK. */
+#ifndef MYM_UI_H
+#define MYM_UI_H
+
+#include <adwaita.h>
+#include <gtk/gtk.h>
+
+#include "model.h"
+
+/* cursor columns of a YM track and of the DMA track */
+enum { YC_NOTE, YC_INST1, YC_INST2, YC_VOL, YC_FX1, YC_FX1V1, YC_FX1V2, YC_FX2, YC_FX2V1, YC_FX2V2, YC_COUNT };
+enum { DC_NOTE1, DC_SMP1, DC_VOL1, DC_NOTE2, DC_SMP2, DC_VOL2, DC_COUNT };
+
+typedef struct Editor {
+    MymSong *song;
+    char *path;                     /* the file it came from (or NULL) */
+    gboolean dirty;
+    gboolean edit;                  /* edit mode: keys write notes */
+    int track, col, row;            /* the pattern cursor */
+    int mark_track, mark_row0, mark_row1;   /* marked block (mark_track < 0: none) */
+    int songpos;                    /* the song list cursor */
+    int songtrack;
+    GPtrArray *undo, *redo;         /* MymSong snapshots */
+    /* widgets */
+    AdwApplicationWindow *window;
+    GtkWidget *pattern, *songgrid, *status, *instpanel, *seqpanel;
+    GtkWidget *octave, *add, *editvol, *editbtn;
+    GtkWidget *length, *repeat, *speed, *tc;
+    GtkWidget *patlabel[MYM_TRACKS];
+} Editor;
+
+int track_columns(int track);
+int column_x(int track, int col);   /* in characters, within the track */
+int column_w(int track, int col);
+int track_chars(int track);
+
+/* editing */
+void ed_checkpoint(Editor *e);      /* before a change: an undo step */
+void ed_changed(Editor *e);         /* after one: redraw everything, mark dirty */
+void ed_undo(Editor *e);
+void ed_redo(Editor *e);
+void ed_status(Editor *e, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
+void ed_set_songpos(Editor *e, int pos);
+void ed_select_instrument(Editor *e, int n);
+void ed_refresh_controls(Editor *e);
+int ed_current_pattern(Editor *e, int track);
+
+GtkWidget *pattern_view_new(Editor *e);
+void pattern_view_redraw(Editor *e);
+GtkWidget *song_view_new(Editor *e);
+void song_view_redraw(Editor *e);
+GtkWidget *inst_panel_new(Editor *e);
+void inst_panel_refresh(Editor *e);
+GtkWidget *seq_panel_new(Editor *e);
+void seq_panel_refresh(Editor *e);
+void seq_panel_show(Editor *e, int seq);
+
+#endif

@@ -1,0 +1,78 @@
+# mymgtk: a modern editor for maxYMiser music
+
+A GTK4/libadwaita editor for Linux with feature parity with gwEm's maxYMiser FM v1.67 (Atari ST/STe/Falcon),
+a clean modern UI, and 100% file compatibility: it loads and saves maxYMiser's SNDH, .MYS, .MYV and .MYI files,
+and sounds exactly like maxYMiser. It is modelled on SIDMonkey/the GTK GoatTracker (`~/goattracker`): an
+engine without GTK, front-end files that only draw and edit the engine's data. "mymgtk" is a working name.
+
+maxYMiser's editor has no published source. Its behaviour is recovered by disassembly (Capstone, as for
+SuperFly64), from the manual and from the editor's own help. Its replayer's source is public
+(github.com/gwEm303/maxYMiser_replay, tag 1.67), which documents the song and voice formats and is what we run
+for sound.
+
+## What's established (2026-11-12)
+
+- **The editor**: `MYM_2MB.PRG` etc. are UPX 3.95 packed; `upx -d` gives 290KB of 68000 (no symbols).
+  `tools/dis.py` disassembles it by recursive descent (25k instructions reached; the first 100KB is graphics
+  and fonts; the UI is one 5000-instruction jump-table dispatcher, `sub_2e96a`). `docs/re/editor-areas.txt` maps
+  routines by hardware touched.
+- **Files**: one loader (`sub_34ed4`, depacks ICE) and one write call (`sub_351ee`) used by five writers:
+  SNDH `sub_342cc`, .MYV `sub_34478`, .MYS `sub_34528`, .MYI `sub_34588`, MYM.CNF `sub_34612`; loaders
+  `sub_346fc` (SNDH), `sub_349a6` (.MYV), `sub_34ae6` (.MYS), `sub_34bcc` (.MYI). ICE packing on close
+  (`sub_35b5c`). The byte-level spec is `docs/re/formats.md`; `tools/mymfmt.py` rebuilds .MYS, .MYV and the
+  SNDH pattern streams byte-identically from the examples.
+- **Everything is a copy of the editor's memory**: song data = 64-byte state + 256×4 song list + length +
+  repeat + RLE-packed patterns; voices = 32×64-byte instruments + digiparams + 128-byte sequences + 8 signed
+  8-bit samples. The editor plays with the same replayer it saves into SNDH files (its play routines lie inside
+  the `$edac`-byte SNDH code block), with the song in that layout after it.
+- **The replayer**: the binary build of gwEm's source assembles byte-identical to `MYM_REPL.BIN` with vasm.
+  The SNDH build is the same source; an SNDH's code block is a dump of the live replayer (its variables differ
+  between saves), so SNDH saves embed the 1.67 code block as the editor does.
+- **SNDH**: a wrapper format; only maxYMiser's own are editable. The editor finds `CONV` "maxYMiser by Gareth
+  Morris (c) 20" in the first 200 bytes, `COMM`/`TITL` by search, and the data by the markers
+  `MY M0|M1 INST`, `MYM0TRAK`, `MY M0|M1 DIGI`, so re-tagged files load.
+- **Corpus**: sndh.atari.org's 2026 archive has 775 single-tune maxYMiser SNDHs (re-tagged by the archive), 37
+  hand-built SNDHs carrying the replayer (not editor files), and the release has 6 untouched editor files and
+  3 .MYS/.MYV pairs; the instrument library has 36 MYM0 .MYI files.
+- **Features** (manual + editor help, `docs/re/editor-help.txt`): FT2-style pattern editor (3 YM tracks of
+  note/instrument/volume/2 effects, plus the STe DMA track of 2×note/sample/volume), 2-D song list with preset
+  patterns (empty, note off, jam loop), 32 instruments in 4 banks (de-tune matrix, 8 sequence kinds, params),
+  sequence editor with generator/morph, 8 samples with a small sample editor (amplify, retune, YMise,
+  sign/unsign, trim), 35 effects, transpose/remap/expand/shrink/paste modes, squish/zap, jam mode, MIDI in/out
+  and controllers, Sync24, TC rate, channel mutes and solos.
+
+## Decisions (Rob)
+
+- Its own app, like SIDMonkey (not inside STudio; STudio can open it on a demo's tune later).
+- Sound: gwEm's real replayer (assembled from his source) on an embedded cycle-counted 68000 with YM2149,
+  MFP timer and STe DMA emulation, so it sounds exactly like the ST, timer effects included.
+
+## Architecture
+
+- `src/model.[ch]`: the song and voices as raw byte arrays in the editor's layout, with accessors. No GTK.
+- `src/format.[ch]` (M2): SNDH, .MYS, .MYV, .MYI, MYM.CNF; ICE depack and pack.
+- `src/engine/` (M3): 68000 core, YM2149, MFP, DMA, the replayer image (built from gwEm's source with vasm,
+  or taken from the user's maxYMiser), audio out.
+- `src/ui/`: GTK only. Custom-drawn pattern and song grids, libadwaita panels for instruments, sequences,
+  samples, settings.
+
+## Milestones
+
+1. **UI on the model** (now): window, pattern editor with FT2 keys, song list, instrument panel and sequence
+   editor, editing the in-memory model; undo by snapshot comparison as in GoatTracker.
+2. **Files**: load all four formats (and ICE), save byte-identical; tests over the release files and the
+   corpus; generate more golden files by driving the real maxYMiser in Hatari (load archive tunes, save).
+3. **Sound**: the emulated replayer; play song/pattern, jam notes (`manualplaynote`), mutes, seek; render to
+   WAV; compare with Hatari playing the same SNDH.
+4. **Editing parity**: every key command and menu function from the help and manual (transpose, advanced edit,
+   squish/zap, sequence generator/morph, sample editor, jam mode).
+5. **MIDI**: input, controllers, clock and note output (ALSA).
+6. **Polish**: help, docs, desktop entry, Flatpak; STudio integration.
+
+## Open questions
+
+- The final name (not "maxYMiser": the app isn't gwEm's).
+- Licence of gwEm's code: the replayer repo has no licence file and the editor may not be modified. Embedding
+  the replayer in saved SNDHs (as the editor does) and running it for sound should be cleared with gwEm before
+  any public release; until then the app could take the code block from the user's own maxYMiser.
+- Musashi (or another cycle-counted 68000 core) for M3: ask Rob how to get it.
