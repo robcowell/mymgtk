@@ -143,6 +143,8 @@ void ed_new_song(Editor *e, MymSong *s, const char *path)
     mym_free(e->song);
     e->song = s;
     g_strlcpy(s->year, e->year, sizeof s->year);     /* (maxYMiser ignores a loaded file's YEAR) */
+    if (e->cnf.reload)                                /* Config's Reload: the configuration over the song's */
+        mym_cnf_apply(&e->cnf, s);
     g_free(e->path);
     e->path = path ? g_strdup(path) : NULL;
     e->dirty = FALSE;
@@ -175,6 +177,39 @@ void ed_load(Editor *e, const char *path)
               s->artist[0] ? " by " : "", s->artist, s->length ? s->length : 256, mym_pattern_used_max(s) + 1,
               w[0] ? " · " : "", w);
     g_free(base);
+}
+
+/* ---------------------------------------------------------------- the configuration (MYM.CNF) */
+char *ed_cnf_path(void) { return g_build_filename(g_get_user_config_dir(), "mymgtk", "MYM.CNF", NULL); }
+
+static void load_cnf(Editor *e)
+{
+    char *path = ed_cnf_path();
+    gchar *bytes = NULL;
+    gsize n = 0;
+    if (g_file_get_contents(path, &bytes, &n, NULL) && mym_cnf_unpack(&e->cnf, (const uint8_t *)bytes, n)) {
+        memcpy(e->year, e->cnf.year, 4);
+        e->year[4] = 0;
+        mym_cnf_apply(&e->cnf, e->song);             /* (at start, as maxYMiser does) */
+        g_strlcpy(e->song->year, e->year, sizeof e->song->year);
+    }
+    g_free(bytes);
+    g_free(path);
+}
+
+gboolean ed_save_cnf(Editor *e)
+{
+    mym_cnf_capture(&e->cnf, e->song);
+    memcpy(e->cnf.year, e->year, 4);
+    uint8_t b[MYM_CNF_SIZE];
+    mym_cnf_pack(&e->cnf, b);
+    char *path = ed_cnf_path();
+    char *dir = g_path_get_dirname(path);
+    g_mkdir_with_parents(dir, 0755);
+    gboolean ok = g_file_set_contents(path, (const gchar *)b, MYM_CNF_SIZE, NULL);
+    g_free(dir);
+    g_free(path);
+    return ok;
 }
 
 /* ---------------------------------------------------------------- window-wide keys */
@@ -334,6 +369,14 @@ int main(int argc, char **argv)
     g_snprintf(E.year, sizeof E.year, "%04d", g_date_time_get_year(now));
     g_date_time_unref(now);
     g_strlcpy(E.song->year, E.year, sizeof E.song->year);
+    /* maxYMiser's defaults (what it saves as MYM.CNF untouched), with this year */
+    static const uint8_t DEFAULT_CNF[MYM_CNF_SIZE] = {0xff, 0x00, 0x07, 0x06, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00,
+                                                      0xff, 0xff, 0x00, '2', '0', '2', '5', 0x00, 0x01, 0x02, 0x03,
+                                                      0x04, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00};
+    mym_cnf_unpack(&E.cnf, DEFAULT_CNF, sizeof DEFAULT_CNF);
+    memcpy(E.cnf.year, E.year, 4);
+    mym_cnf_apply(&E.cnf, E.song);
+    load_cnf(&E);
     E.undo = g_ptr_array_new_with_free_func(snapshot_free);
     E.redo = g_ptr_array_new_with_free_func(snapshot_free);
     AdwApplication *app = adw_application_new("io.github.robcowell.mymgtk", G_APPLICATION_HANDLES_OPEN |

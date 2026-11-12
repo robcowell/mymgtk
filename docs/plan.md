@@ -96,5 +96,7 @@ for sound.
   how the archive left their ends. The real maxYMiser loads an SNDH mymgtk saved.
 - ICE packing on save: a port of the editor's packer, byte-identical with a file maxYMiser 1.67 packed
   (docs/re/formats.md 10); round-trips all 814 corpus files. Year as maxYMiser keeps it (a Config setting).
-- **M2 still to do:** MYM.CNF (and settings); the TIME tag (needs playback); importing maxYMiser's first
-  (2005) versions' SNDHs (122 archive tunes: no INST/TRAK markers; needs those versions' savers).
+- MYM.CNF: maxYMiser's own format (checked on a file it saved), kept in ~/.config/mymgtk; Save CNF, Reload,
+  the editor's defaults.
+- **M2 still to do:** the TIME tag (needs playback, M3); importing maxYMiser's first (2005) versions' SNDHs
+  (122 archive tunes: no INST/TRAK markers; needs those versions' savers).

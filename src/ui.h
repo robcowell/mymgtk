@@ -7,6 +7,7 @@
 #include <adwaita.h>
 #include <gtk/gtk.h>
 
+#include "format.h"
 #include "model.h"
 
 /* cursor columns of a YM track and of the DMA track */
@@ -24,6 +25,7 @@ typedef struct Editor {
     int songtrack;
     gboolean ice, timed;            /* Disk Op.'s ICE and Time boxes */
     char year[5];                   /* Config's Year: written into saved SNDHs (as maxYMiser, not the file's) */
+    MymCnf cnf;                     /* the configuration (~/.config/mymgtk/MYM.CNF, maxYMiser's own format) */
     GPtrArray *undo, *redo;         /* MymSong snapshots */
     /* widgets */
     AdwApplicationWindow *window;
@@ -52,6 +54,8 @@ int ed_current_pattern(Editor *e, int track);
 void ed_set_edit(Editor *e, gboolean on);
 void ed_load(Editor *e, const char *path);
 void ed_new_song(Editor *e, MymSong *s, const char *path);
+char *ed_cnf_path(void);
+gboolean ed_save_cnf(Editor *e);
 
 GtkWidget *pattern_view_new(Editor *e);
 void pattern_view_redraw(Editor *e);

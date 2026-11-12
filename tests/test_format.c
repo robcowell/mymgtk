@@ -142,6 +142,34 @@ int main(void)
         CHECK(mym_load_file(s, path) != NULL, "MULTSNDH.SND is refused");
         mym_free(s);
     }
+    /* MYM.CNF: the fields in sub_34612's order; capture and apply round-trip the state bytes */
+    {
+        MymCnf c = {0};
+        uint8_t raw[MYM_CNF_SIZE];
+        for (int i = 0; i < MYM_CNF_SIZE; i++) raw[i] = (uint8_t)(i + 1);
+        CHECK(mym_cnf_unpack(&c, raw, sizeof raw), "CNF unpacks");
+        uint8_t again[MYM_CNF_SIZE];
+        mym_cnf_pack(&c, again);
+        CHECK(!memcmp(raw, again, sizeof raw), "CNF packs back the same 29 bytes");
+        CHECK(c.scroll == 1 && c.reload == 11 && c.year[0] == 14 && c.midichan[4] == 22 && c.midiinst[4] == 27 &&
+              c.midienables == 28 && c.latency == 29, "CNF fields in the editor's order");
+        MymSong *s = mym_new();
+        mym_cnf_apply(&c, s);
+        MymCnf d = c;
+        memset(d.midichan, 0, 5);
+        mym_cnf_capture(&d, s);
+        CHECK(!memcmp(d.midichan, c.midichan, 5) && d.latency == c.latency, "CNF capture after apply");
+        mym_free(s);
+        /* the file maxYMiser 1.67 saves with its defaults (Config, Save CNF) */
+        static const uint8_t real[MYM_CNF_SIZE] = {0xff, 0x00, 0x07, 0x06, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00,
+                                                   0xff, 0xff, 0x00, '2', '0', '2', '5', 0x00, 0x01, 0x02, 0x03,
+                                                   0x04, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00};
+        MymCnf r;
+        mym_cnf_unpack(&r, real, sizeof real);
+        CHECK(r.scroll == 0xff && r.reload == 0xff && !memcmp(r.year, "2025", 4) && r.midichan[1] == 1 &&
+              r.midichan[4] == 4 && r.midiinst[4] == 1 && !r.latency, "maxYMiser's own MYM.CNF reads as its Config shows");
+        printf("ok  MYM.CNF layout (and maxYMiser's own file)\n");
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

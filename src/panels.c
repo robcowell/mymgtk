@@ -347,6 +347,26 @@ static void cfg_year_changed(GtkEditable *ed, gpointer d)
     g_strlcpy(E->song->year, E->year, sizeof E->song->year);
 }
 
+static GtkWidget *cfg_reload;
+
+static void cnf_save(GtkButton *b, gpointer d)
+{
+    (void)b; (void)d;
+    char *path = ed_cnf_path();
+    if (ed_save_cnf(E))
+        ed_status(E, "Configuration saved: %s", path);
+    else
+        ed_status(E, "Couldn't save the configuration (%s)", path);
+    g_free(path);
+}
+
+static void cnf_reload(GtkCheckButton *c, gpointer d)
+{
+    (void)d;
+    if (!filling)
+        E->cnf.reload = gtk_check_button_get_active(c);
+}
+
 static GtkWidget *config_panel(void)
 {
     GtkWidget *g = gtk_grid_new();
@@ -409,12 +429,13 @@ static GtkWidget *config_panel(void)
     gtk_widget_set_tooltip_text(cfg_year, "The year in saved SNDH files");
     g_signal_connect(cfg_year, "changed", G_CALLBACK(cfg_year_changed), NULL);
     gtk_box_append(GTK_BOX(yb), cfg_year);
-    GtkWidget *save = gtk_button_new_with_label("Save CNF");
-    later(save, "Saving MYM.CNF comes with the settings work");
+    GtkWidget *save = flat_button("Save CNF", "Save these settings (MYM.CNF in ~/.config/mymgtk: maxYMiser's own "
+                                  "format), used each time mymgtk starts", G_CALLBACK(cnf_save), NULL);
     gtk_box_append(GTK_BOX(yb), save);
-    GtkWidget *reload = gtk_check_button_new_with_label("Reload");
-    later(reload, "Reloading the configuration after a load comes with the settings work");
-    gtk_box_append(GTK_BOX(yb), reload);
+    cfg_reload = gtk_check_button_new_with_label("Reload");
+    gtk_widget_set_tooltip_text(cfg_reload, "Put these settings back after loading a song (instead of the song's own)");
+    g_signal_connect(cfg_reload, "toggled", G_CALLBACK(cnf_reload), NULL);
+    gtk_box_append(GTK_BOX(yb), cfg_reload);
     gtk_grid_attach(GTK_GRID(g), yb, 0, 3, 3, 1);
     return g;
 }
@@ -958,6 +979,7 @@ void ed_refresh_panels(Editor *e)
     gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_ctrl), (s->state[0x1F] & 4) != 0);
     hexfield_set(cfg_lat, s->state[0x39]);
     gtk_editable_set_text(GTK_EDITABLE(cfg_year), e->year);
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_reload), e->cnf.reload != 0);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(paste[MIN(s->state[ST_PASTEMODE], 2)]), TRUE);
     for (int i = 0; i < 7; i++)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mask[i]), (s->state[ST_COLMASK] >> i) & 1);

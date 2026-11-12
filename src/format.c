@@ -550,3 +550,68 @@ const char *mym_load_myi(MymSong *s, int inst, const uint8_t *d, size_t len)
         in[IN_DIGI] = 0;
     return NULL;
 }
+
+/* ---------------------------------------------------------------- MYM.CNF */
+static const int CNF_CHAN[5] = {0x28, 0x29, 0x2A, 0x2B, 0x33}, CNF_INST[5] = {0x20, 0x21, 0x22, 0x23, 0x32};
+
+void mym_cnf_capture(MymCnf *c, const MymSong *s)
+{
+    c->scroll = s->state[ST_SCROLL];
+    memcpy(c->colours, s->state + 0x12, 7);
+    for (int i = 0; i < 5; i++) {
+        c->midichan[i] = s->state[CNF_CHAN[i]];
+        c->midiinst[i] = s->state[CNF_INST[i]];
+    }
+    c->midienables = s->state[0x1F];
+    c->latency = s->state[0x39];
+}
+
+void mym_cnf_apply(const MymCnf *c, MymSong *s)
+{
+    s->state[ST_SCROLL] = c->scroll;
+    memcpy(s->state + 0x12, c->colours, 7);
+    for (int i = 0; i < 5; i++) {
+        s->state[CNF_CHAN[i]] = c->midichan[i];
+        s->state[CNF_INST[i]] = c->midiinst[i];
+    }
+    s->state[0x1F] = c->midienables;
+    s->state[0x39] = c->latency;
+}
+
+/* the order sub_34612 writes them in */
+void mym_cnf_pack(const MymCnf *c, uint8_t o[MYM_CNF_SIZE])
+{
+    o[0] = c->scroll;
+    memcpy(o + 1, c->colours, 7);
+    memcpy(o + 8, c->showcpu, 2);
+    o[10] = c->reload;
+    o[11] = c->speaker;
+    o[12] = c->vbfreq;
+    memcpy(o + 13, c->year, 4);
+    memcpy(o + 17, c->midichan, 4);
+    o[21] = c->midichan[4];
+    memcpy(o + 22, c->midiinst, 4);
+    o[26] = c->midiinst[4];
+    o[27] = c->midienables;
+    o[28] = c->latency;
+}
+
+bool mym_cnf_unpack(MymCnf *c, const uint8_t *i, size_t len)
+{
+    if (len < MYM_CNF_SIZE)
+        return false;
+    c->scroll = i[0];
+    memcpy(c->colours, i + 1, 7);
+    memcpy(c->showcpu, i + 8, 2);
+    c->reload = i[10];
+    c->speaker = i[11];
+    c->vbfreq = i[12];
+    memcpy(c->year, i + 13, 4);
+    memcpy(c->midichan, i + 17, 4);
+    c->midichan[4] = i[21];
+    memcpy(c->midiinst, i + 22, 4);
+    c->midiinst[4] = i[26];
+    c->midienables = i[27];
+    c->latency = i[28];
+    return true;
+}

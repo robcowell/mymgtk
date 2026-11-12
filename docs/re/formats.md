@@ -575,3 +575,13 @@ maxYMiser 1.67, run in Hatari, saved TUNES/CHP4CASH.SND as an ICE-packed SNDH (D
   The code block differs from the static image in its variables (a live dump), as 6.3 says.
 - **YEAR** is the editor's Config year (its default is the release year, 2025), not the loaded file's:
   `sub_346fc` doesn't read YEAR. mymgtk keeps a Config year (default: this year) and writes it likewise.
+
+## 11. MYM.CNF (`sub_34612` writes, `sub_34d38` reads) [E] [V: a file maxYMiser 1.67 saved]
+
+29 bytes: 0 scroll (state +0B); 1-7 the editor's colours and mouse pointer (state +12..+18); 8-9 Show CPU
+(word: 0 or $0777, the CPU bar's colour); 10 Reload (apply the configuration again after loading a song);
+11 Speaker (TT/Falcon, YM port A bit 6); 12 VB Freq; 13-16 Year (ASCII, written into SNDHs); 17-20 MIDI
+channels 1-4 (state +28..+2B); 21 channel 5 (+33); 22-25 MIDI instruments 1-4 (+20..+23); 26 instrument 5
+(+32); 27 MIDI flags (+1F); 28 latency (+39). Unticked flags are 0, ticked $FF. maxYMiser's defaults:
+`ff 00 07 06 00 00 07 00 00 00 ff ff 00 "2025" 00 01 02 03 04 01 01 01 01 01 00 00`.
+mymgtk keeps the same file in ~/.config/mymgtk/MYM.CNF.
