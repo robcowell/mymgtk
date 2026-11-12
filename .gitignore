@@ -3,3 +3,5 @@ src/*.o
 tests/test_format
 tests/load_corpus
 orig/
+src/replay_data.c
+tests/resave

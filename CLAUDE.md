@@ -14,14 +14,17 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
   and say which a claim comes from.
 - Files must load and save byte-identically to maxYMiser's own: keep `docs/re/formats.md` and the tests in step
   with any change to `src/format.c`.
-- gwEm's files aren't committed (the editor may not be modified or redistributed; the replayer repo has no
-  licence): they're fetched into `orig/` (git-ignored). Clear any embedding with gwEm before a public release.
+- The UI keeps maxYMiser's layout (pane positions, buttons, panels), in GTK4 (Rob). Compare with the original
+  running in Hatari before changing where things are.
+- gwEm's replayer is public domain (`third_party/maxYMiser_replay-1.67`); `tools/build-replay.sh` assembles it
+  into `data/replay/` (committed). The editor isn't: never copy bytes or text from it (our help text is ours).
 - `src/model.*`, `src/format.*` (and later the engine) have no GTK; only the UI files include it.
 
 ## Build and test
 
 ```sh
-make                         # ./mymgtk [file]
+make                         # ./mymgtk [file]   (MYMGTK_PANEL=<name> opens a panel)
+tools/build-replay.sh        # reassemble data/replay/ from third_party/ (needs vasm)
 make test MYMGTK_ORIG=<unpacked MYM_V167 folder>    # loads the release's songs
 tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/load_corpus.c src/model.o src/format.o)
 ```
@@ -36,6 +39,9 @@ GDK_BACKEND=x11 GDK_DEBUG=no-portals HOME=<scratch>`; drive with `xdotool` (call
   patterns of 8-byte rows, 64-byte instruments, 128-byte sequences, samples) with accessors.
 - `format.[ch]`: loading .MYS, .MYV and maxYMiser SNDH files (the editor's rules: CONV names maxYMiser, the
   data found by its MYM?INST / MYM0TRAK / MYM?DIGI markers, sample pointers followed as the replayer does).
-- `ui.h`, `main.c` (window, undo by snapshots, files), `patternview.c` (the pattern editor: custom-drawn, FT2
-  keys), `songview.c` (the 2-D song list and its presets), `instpanel.c` (banks, de-tune matrix, sequences,
-  parameters; the sequence editor).
+- `edit.[ch]`: transpose, volume, remap, copy, expand/shrink, zap, sample gain and sign (no GTK).
+- `ice.[ch]`: Pack-Ice depacking. `replay_data.c` (generated): the 1.67 SNDH code block.
+- `ui.h`, `main.c` (the window in maxYMiser's layout, undo by snapshots, loading), `panels.c` (the panel area
+  and its buttons: About, Help, Normal = the song editor, Config, Zap/Pack, Transps., Adv.Edit, Disk Op.,
+  S.E.Ext.), `patternview.c` (the channels: custom-drawn, FT2 keys), `songview.c` (the 2-D song list),
+  `instpanel.c` (the instrument selector and editor, DIGIDRUMS, the sequence editor), `widgets.c` (hex fields).

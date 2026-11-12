@@ -1,12 +1,13 @@
-/* The pattern editor: the three YM tracks and the STe DMA track side by side, 64 rows, drawn with Pango in a
- * monospace font, edited with maxYMiser's (FastTracker 2's) keys. Each track shows the pattern the song list
- * (or the pattern number above it) puts there. */
+/* The channels: maxYMiser's three YM tracks side by side (and the STe DMA track when STe DMA is on), each
+ * headed "CHAN n" and the pattern it shows, 64 rows drawn with Pango in a monospace font, edited with
+ * maxYMiser's (FastTracker 2's) keys. Cells read as maxYMiser shows them: "C-4 05 - S07 000". */
 #include <string.h>
 
 #include "ui.h"
 
 #define GUTTER 3            /* row numbers */
 #define GAP 2               /* between tracks */
+#define HEAD 1              /* the header line */
 
 typedef struct {
     Editor *e;
@@ -37,15 +38,14 @@ static int track_x(int t)
 
 int ed_current_pattern(Editor *e, int track) { return e->song->state[ST_CURPATT + track]; }
 
-/* the text of a row of a track, as maxYMiser shows it (dots for empty fields) */
+/* the text of a row of a track, as maxYMiser shows it: "C-4 05 - S07 000" ("---" no note, a blank
+ * instrument, "-" no volume, "000" no effect) */
 static void row_text(const uint8_t *r, int track, char *out)
 {
     char n[4], n2[4];
     if (track < MYM_YM_TRACKS) {
         mym_note_text(r[ROW_NOTE], n);
-        if (r[ROW_NOTE] == MYM_NOTE_EMPTY)
-            strcpy(n, "...");
-        char inst[3] = "..", vol[2] = ".", f1[4] = "...", f2[4] = "...";
+        char inst[3] = "  ", vol[2] = "-", f1[4] = "000", f2[4] = "000";
         if (r[ROW_INST])
             g_snprintf(inst, 3, "%02X", r[ROW_INST]);
         if (r[ROW_VOL])
@@ -58,14 +58,10 @@ static void row_text(const uint8_t *r, int track, char *out)
     } else {
         mym_note_text(r[DROW_NOTE1], n);
         mym_note_text(r[DROW_NOTE2], n2);
-        if (r[DROW_NOTE1] == MYM_NOTE_EMPTY)
-            strcpy(n, "...");
-        if (r[DROW_NOTE2] == MYM_NOTE_EMPTY)
-            strcpy(n2, "...");
-        char s1 = r[DROW_SAMPLE1] ? '0' + (r[DROW_SAMPLE1] & 0xF) : '.';
-        char s2 = r[DROW_SAMPLE2] ? '0' + (r[DROW_SAMPLE2] & 0xF) : '.';
-        char v1 = r[DROW_VOL1] ? "0123456789ABCDEF"[r[DROW_VOL1] & 0xF] : '.';
-        char v2 = r[DROW_VOL2] ? "0123456789ABCDEF"[r[DROW_VOL2] & 0xF] : '.';
+        char s1 = r[DROW_SAMPLE1] ? '0' + (r[DROW_SAMPLE1] & 0xF) : '-';
+        char s2 = r[DROW_SAMPLE2] ? '0' + (r[DROW_SAMPLE2] & 0xF) : '-';
+        char v1 = r[DROW_VOL1] ? "0123456789ABCDEF"[r[DROW_VOL1] & 0xF] : '-';
+        char v2 = r[DROW_VOL2] ? "0123456789ABCDEF"[r[DROW_VOL2] & 0xF] : '-';
         g_snprintf(out, 16, "%s %c %c %s %c %c", n, s1, v1, n2, s2, v2);
     }
 }
@@ -82,6 +78,26 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     gtk_widget_get_color(GTK_WIDGET(area), &fg);
     PangoLayout *lay = gtk_widget_create_pango_layout(GTK_WIDGET(area), NULL);
     pango_layout_set_font_description(lay, v->font);
+    int ntracks = ed_shown_tracks(e);
+    /* the headers: CHAN n and the pattern it shows */
+    for (int t = 0; t < ntracks; t++) {
+        int p = ed_current_pattern(e, t);
+        char head[40];
+        if (p < MYM_REAL_PATTERNS)
+            g_snprintf(head, sizeof head, "%-*s%02X", track_chars(t) - 2, t < 3 ? (t == 0 ? "CHAN 1" : t == 1 ? "CHAN 2" : "CHAN 3") : "STe DMA", p);
+        else
+            g_snprintf(head, sizeof head, "%-*s%s", track_chars(t) - 2, t < 3 ? (t == 0 ? "CHAN 1" : t == 1 ? "CHAN 2" : "CHAN 3") : "STe DMA",
+                       p == MYM_PAT_NOTEOFF ? "==" : p == MYM_PAT_LOOP ? "<>" : "--");
+        set_rgb(cr, fg.red, fg.green, fg.blue, 0.10);
+        cairo_rectangle(cr, track_x(t) * v->cw - 2, 0, track_chars(t) * v->cw + 4, v->ch);
+        cairo_fill(cr);
+        set_rgb(cr, fg.red, fg.green, fg.blue, 0.95);
+        pango_layout_set_text(lay, head, -1);
+        cairo_move_to(cr, track_x(t) * v->cw, 0);
+        pango_cairo_show_layout(cr, lay);
+    }
+    cairo_translate(cr, 0, HEAD * v->ch);
+    h -= HEAD * v->ch;
     int visible = h / v->ch;
     int top = e->row - visible / 2;              /* the cursor row stays in the middle */
     int cury = (e->row - top) * v->ch;
@@ -108,7 +124,7 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
         pango_layout_set_text(lay, num, -1);
         cairo_move_to(cr, v->cw * 0.5, y);
         pango_cairo_show_layout(cr, lay);
-        for (int t = 0; t < MYM_TRACKS; t++) {
+        for (int t = 0; t < ntracks; t++) {
             int p = ed_current_pattern(e, t);
             int x = track_x(t) * v->cw;
             gboolean muted = (s->state[ST_MUTES] >> t) & 1;
@@ -137,7 +153,7 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     cairo_stroke(cr);
     /* track separators */
     set_rgb(cr, fg.red, fg.green, fg.blue, 0.15);
-    for (int t = 0; t < MYM_TRACKS; t++) {
+    for (int t = 0; t < ntracks; t++) {
         double x = (track_x(t) - GAP / 2.0) * v->cw;
         cairo_move_to(cr, x, 0);
         cairo_line_to(cr, x, h);
@@ -148,17 +164,11 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
 
 void pattern_view_redraw(Editor *e)
 {
-    gtk_widget_queue_draw(e->pattern);
-    for (int t = 0; t < MYM_TRACKS; t++) {
-        int p = ed_current_pattern(e, t);
-        char buf[64];
-        if (p < MYM_REAL_PATTERNS)
-            g_snprintf(buf, sizeof buf, "%s · pattern %02X", mym_track_name(t), p);
-        else
-            g_snprintf(buf, sizeof buf, "%s · %s", mym_track_name(t),
-                       p == MYM_PAT_NOTEOFF ? "note off" : p == MYM_PAT_LOOP ? "jam loop" : "empty");
-        gtk_label_set_text(GTK_LABEL(e->patlabel[t]), buf);
+    if (e->track >= ed_shown_tracks(e)) {
+        e->track = 0;
+        e->col = 0;
     }
+    gtk_widget_queue_draw(e->pattern);
 }
 
 /* ---------------------------------------------------------------- keys */
@@ -197,14 +207,23 @@ static void move_row(Editor *e, int d)
 
 static void move_col(Editor *e, int d)
 {
+    int n = ed_shown_tracks(e);
     e->col += d;
     if (e->col < 0) {
-        e->track = (e->track + MYM_TRACKS - 1) % MYM_TRACKS;
+        e->track = (e->track + n - 1) % n;
         e->col = track_columns(e->track) - 1;
     } else if (e->col >= track_columns(e->track)) {
-        e->track = (e->track + 1) % MYM_TRACKS;
+        e->track = (e->track + 1) % n;
         e->col = 0;
     }
+}
+
+/* Shift+Left/Right: the next or previous pattern in the cursor's track (shown, not the song's) */
+static void change_pattern(Editor *e, int d)
+{
+    int p = ed_current_pattern(e, e->track);
+    p = p >= MYM_REAL_PATTERNS ? (d > 0 ? 0 : MYM_REAL_PATTERNS - 1) : (p + d + MYM_REAL_PATTERNS) % MYM_REAL_PATTERNS;
+    e->song->state[ST_CURPATT + e->track] = (uint8_t)p;
 }
 
 static uint8_t *cursor_row(Editor *e)
@@ -363,17 +382,19 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
         move_row(e, 1); if (alt) e->mark_row1 = e->row; break;
     case GDK_KEY_Left:
         if (ctrl) { ed_set_songpos(e, e->songpos - 1); break; }
+        if (shift) { change_pattern(e, -1); break; }
         move_col(e, -1); break;
     case GDK_KEY_Right:
         if (ctrl) { ed_set_songpos(e, e->songpos + 1); break; }
+        if (shift) { change_pattern(e, 1); break; }
         move_col(e, 1); break;
-    case GDK_KEY_Tab: e->track = (e->track + 1) % MYM_TRACKS; e->col = 0; break;
-    case GDK_KEY_ISO_Left_Tab: e->track = (e->track + MYM_TRACKS - 1) % MYM_TRACKS; e->col = 0; break;
+    case GDK_KEY_Tab: e->track = (e->track + 1) % ed_shown_tracks(e); e->col = 0; break;
+    case GDK_KEY_ISO_Left_Tab: e->track = (e->track + ed_shown_tracks(e) - 1) % ed_shown_tracks(e); e->col = 0; break;
     case GDK_KEY_Page_Up: e->row = MAX(0, e->row - 16); break;
     case GDK_KEY_Page_Down: e->row = MIN(MYM_ROWS - 1, e->row + 16); break;
     case GDK_KEY_Home: e->row = 0; break;
     case GDK_KEY_End: e->row = MYM_ROWS - 1; break;
-    case GDK_KEY_space: e->edit = !e->edit; ed_refresh_controls(e); break;
+    case GDK_KEY_space: ed_set_edit(e, !e->edit); break;
     case GDK_KEY_Escape: e->mark_track = -1; break;
     case GDK_KEY_F1: case GDK_KEY_F2: case GDK_KEY_F3: case GDK_KEY_F4:
     case GDK_KEY_F5: case GDK_KEY_F6: case GDK_KEY_F7: case GDK_KEY_F8:
@@ -430,13 +451,15 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     View *v = data;
     Editor *e = v->e;
     gtk_widget_grab_focus(e->pattern);
-    int h = gtk_widget_get_height(e->pattern);
+    int h = gtk_widget_get_height(e->pattern) - HEAD * v->ch;
     int visible = h / v->ch;
-    int row = e->row - visible / 2 + (int)(y / v->ch);
+    if (y < HEAD * v->ch)
+        return;
+    int row = e->row - visible / 2 + (int)((y - HEAD * v->ch) / v->ch);
     int cx = (int)(x / v->cw);
     if (row >= 0 && row < MYM_ROWS)
         e->row = row;
-    for (int t = 0; t < MYM_TRACKS; t++)
+    for (int t = 0; t < ed_shown_tracks(e); t++)
         for (int c = 0; c < track_columns(t); c++) {
             int x0 = track_x(t) + column_x(t, c);
             if (cx >= x0 && cx < x0 + column_w(t, c) + 1) {
@@ -495,11 +518,4 @@ GtkWidget *pattern_view_new(Editor *e)
     gtk_widget_add_controller(area, sc);
     (void)view_of;
     return area;
-}
-
-/* the x of each track's header label (the window lines them up with the tracks) */
-int pattern_view_track_x(Editor *e, int t)
-{
-    View *v = g_object_get_data(G_OBJECT(e->pattern), "view");
-    return track_x(t) * v->cw;
 }

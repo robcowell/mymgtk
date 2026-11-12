@@ -46,6 +46,15 @@ for sound.
 - Its own app, like SIDMonkey (not inside STudio; STudio can open it on a demo's tune later).
 - Sound: gwEm's real replayer (assembled from his source) on an embedded cycle-counted 68000 with YM2149,
   MFP timer and STe DMA emulation, so it sounds exactly like the ST, timer effects included.
+- **The UI keeps maxYMiser's layout** (pane positions, buttons, panels) in GTK4: the panel area (About, Help,
+  Normal, Config, Zap/Pack, Transps., Adv.Edit, Disk Op., S.E.Ext.) and the 2x7 button grid at the top left,
+  the instrument selector (names + bank buttons 01-08 09-10 11-18 19-20), INST EDIT, the sequence numbers,
+  parameters, DIGIDRUMS and the SEQUENCE EDITOR down the right, the channels at the bottom left. Reference
+  screenshots of the original (in Hatari) are in the session's scratchpad, `mymorig/shots/`.
+- **gwEm's replayer repo is public domain** (Rob, 2026-11-12): its source is in `third_party/`, and
+  `tools/build-replay.sh` assembles both replayers; the SNDH code block comes out byte-identical to the one in
+  the 1.67 editor (with the editor's MIDI/crossbar routines as labels before it), so nothing is taken from
+  the editor binary.
 
 ## Architecture
 
@@ -72,7 +81,19 @@ for sound.
 ## Open questions
 
 - The final name (not "maxYMiser": the app isn't gwEm's).
-- Licence of gwEm's code: the replayer repo has no licence file and the editor may not be modified. Embedding
-  the replayer in saved SNDHs (as the editor does) and running it for sound should be cleared with gwEm before
-  any public release; until then the app could take the code block from the user's own maxYMiser.
+- The editor itself (not the replayer) may not be modified or redistributed: only notes about it are in the
+  repo, and the help text is our own.
 - Musashi (or another cycle-counted 68000 core) for M3: ask Rob how to get it.
+
+## Progress
+
+- **M1** (UI on the model): done, rebuilt to maxYMiser's layout.
+- **M2** (files), so far: loading SNDH (the editor's rules: CONV, the MYM?INST/MYM0TRAK/MYM?DIGI markers),
+  .MYS, .MYV (MYM1 and the old MYM0 layout, 4-bit samples), .MYI (MYM0-3), ICE-packed files; saving SNDH (the
+  1.67 code block from source, header tags, "Ey up Grazey!!"), .MYS, .MYV, .MYI (MYM3), with the editor's
+  pattern and sequence counts and each sample's trailing byte. Every release file saves back byte-identical
+  (after the code block); of the 812 archive SNDHs, 655 load and all 186 MYM1 ones save back identical up to
+  how the archive left their ends. The real maxYMiser loads an SNDH mymgtk saved.
+- **M2 still to do:** the ICE packer (byte-identical with the editor's, `sub_35b5c`); MYM.CNF; the TIME tag
+  (needs playback); importing maxYMiser's first (2005) versions' SNDHs (122 archive tunes: no INST/TRAK
+  markers; needs those versions' savers).

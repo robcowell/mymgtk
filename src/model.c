@@ -40,6 +40,7 @@ void mym_clear_voices(MymSong *s)
         free(s->sample[i]);
         s->sample[i] = NULL;
         s->samplelen[i] = 0;
+        s->sampletail[i] = 0;
     }
 }
 

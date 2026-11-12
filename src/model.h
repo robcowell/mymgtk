@@ -73,6 +73,7 @@ typedef struct {
     uint8_t seq[MYM_SEQUENCES][MYM_SEQBYTES];   /* 63 words, length, repeat */
     int8_t *sample[MYM_SAMPLES];
     uint32_t samplelen[MYM_SAMPLES];
+    uint8_t sampletail[MYM_SAMPLES];            /* the byte after each sample, saved with it (formats.md 3.3) */
     /* SNDH tags */
     char title[27], artist[27], year[5];
 } MymSong;

@@ -1,4 +1,6 @@
-/* The editor's state and the parts of the window. Only the ui files include GTK. */
+/* The editor's state and the parts of the window, laid out as maxYMiser's screen is: the panel area (About,
+ * Help, Normal, Config, Zap/Pack, Transps., Adv.Edit, Disk Op., S.E.Ext.) and the button grid at the top left,
+ * the instrument selector and editor down the right, the channels at the bottom left. Only ui files use GTK. */
 #ifndef MYM_UI_H
 #define MYM_UI_H
 
@@ -15,24 +17,26 @@ typedef struct Editor {
     MymSong *song;
     char *path;                     /* the file it came from (or NULL) */
     gboolean dirty;
-    gboolean edit;                  /* edit mode: keys write notes */
+    gboolean edit;                  /* record: keys write notes */
     int track, col, row;            /* the pattern cursor */
     int mark_track, mark_row0, mark_row1;   /* marked block (mark_track < 0: none) */
-    int songpos;                    /* the song list cursor */
+    int songpos;                    /* the song editor's cursor */
     int songtrack;
+    gboolean ice, timed;            /* Disk Op.'s ICE and Time boxes */
     GPtrArray *undo, *redo;         /* MymSong snapshots */
     /* widgets */
     AdwApplicationWindow *window;
-    GtkWidget *pattern, *songgrid, *status, *instpanel, *seqpanel;
-    GtkWidget *octave, *add, *editvol, *editbtn;
-    GtkWidget *length, *repeat, *speed, *tc;
-    GtkWidget *patlabel[MYM_TRACKS];
+    GtkWidget *pattern, *songgrid, *status, *panels, *diskstatus;
+    GtkWidget *add, *editvol, *length, *repeat, *speed, *tc, *bpm, *zync;
+    GtkWidget *mutes[MYM_TRACKS];
+    GtkWidget *rec_song, *rec_pattern;
 } Editor;
 
 int track_columns(int track);
 int column_x(int track, int col);   /* in characters, within the track */
 int column_w(int track, int col);
 int track_chars(int track);
+int ed_shown_tracks(Editor *e);     /* 3, or 4 when STe DMA is on */
 
 /* editing */
 void ed_checkpoint(Editor *e);      /* before a change: an undo step */
@@ -44,15 +48,21 @@ void ed_set_songpos(Editor *e, int pos);
 void ed_select_instrument(Editor *e, int n);
 void ed_refresh_controls(Editor *e);
 int ed_current_pattern(Editor *e, int track);
+void ed_set_edit(Editor *e, gboolean on);
+void ed_load(Editor *e, const char *path);
+void ed_new_song(Editor *e, MymSong *s, const char *path);
 
 GtkWidget *pattern_view_new(Editor *e);
 void pattern_view_redraw(Editor *e);
 GtkWidget *song_view_new(Editor *e);
 void song_view_redraw(Editor *e);
-GtkWidget *inst_panel_new(Editor *e);
+GtkWidget *inst_column_new(Editor *e);      /* the instrument selector and editor (the right of the screen) */
 void inst_panel_refresh(Editor *e);
-GtkWidget *seq_panel_new(Editor *e);
+GtkWidget *inst_selector_new(Editor *e);    /* (its top: names and banks) */
+int inst_panel_sample(void);                /* the DIGIDRUMS sample slot (0..7) */
+void ed_refresh_panels(Editor *e);
 void seq_panel_refresh(Editor *e);
-void seq_panel_show(Editor *e, int seq);
+GtkWidget *panels_new(Editor *e);           /* the panel area and the buttons */
+void panels_show(Editor *e, const char *name);
 
 #endif

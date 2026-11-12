@@ -186,7 +186,7 @@ GtkWidget *song_view_new(Editor *e)
     g_object_unref(lay);
     g_object_set_data_full(G_OBJECT(area), "view", v, sv_free);
     gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), v->cw * 17);
-    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), v->ch * 12);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), v->ch * 10);
     gtk_widget_set_vexpand(area, TRUE);
     gtk_widget_set_focusable(area, TRUE);
     gtk_widget_set_focus_on_click(area, TRUE);

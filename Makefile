@@ -4,28 +4,36 @@ CFLAGS += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_GNU_SOURCE
 GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
-ENGINE := src/model.o src/format.o
-UI := src/main.o src/patternview.o src/songview.o src/instpanel.o
+ENGINE := src/model.o src/format.o src/ice.o src/edit.o
+UI := src/main.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o
+DATA := src/replay_data.o
 
 all: mymgtk
 
-mymgtk: $(ENGINE) $(UI)
-	$(CC) -o $@ $^ $(GTK_LIBS)
+mymgtk: $(ENGINE) $(UI) $(DATA)
+	$(CC) -o $@ $^ $(GTK_LIBS) -lm
 
 # the engine has no GTK
-$(ENGINE): %.o: %.c src/model.h src/format.h
+$(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(UI): %.o: %.c src/ui.h src/model.h src/format.h
+# gwEm's replayer, assembled from third_party/ by tools/build-replay.sh (the .bin files are committed)
+src/replay_data.c: data/replay/sndh-1.67.bin tools/bin2c.py
+	python3 tools/bin2c.py $< replay_sndh167 > $@
+
+$(DATA): %.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) -c -o $@ $<
 
 tests/test_format: tests/test_format.c $(ENGINE)
-	$(CC) $(CFLAGS) -Isrc -o $@ $^
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 test: tests/test_format
 	tests/test_format
 
 clean:
-	rm -f mymgtk src/*.o tests/test_format
+	rm -f mymgtk src/*.o src/replay_data.c tests/test_format tests/load_corpus
 
 .PHONY: all clean test
