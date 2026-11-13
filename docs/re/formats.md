@@ -520,6 +520,27 @@ Checks `CONV` + `maxYMiser by Gareth Morris (c) 20` within the first 200 bytes; 
 `$44a` bytes from the TRAK tag, unpacks the patterns up to the DIGI tag, reads the samples sequentially (same
 zero-length quirk as the MYV loader). It ignores the pointers, `YEAR`, `TC` and `TIME`.
 
+### 6.4.1 SNDHs from maxYMiser's first versions (no tags) [V on the archive's 121]
+
+maxYMiser 2004-2006 (and a few later saves) wrote SNDHs without the `MYM?INST`/`MYM0TRAK` tags, and the
+`MYM?DIGI` tag is often blank or junk, so 1.67's loader rejects them. The layout is otherwise 6.1's. The file's own
+replayer finds its data from its init (the first `bra` target): `lea p(pc),a0` [`adda.l #n,a0`] `adda.l (a0),a0`
+[`addq.l #8,a0`]: p is `trakerdatapoint`, a self-relative pointer to the track data; the `addq #8` skips the
+8-byte tag space, which the oldest (2004, some 2005) don't have, so their state starts at the target. The voice
+data starts right after the pointer (the 8 sample pointers, the tag space, 32 x 64-byte instruments, digiparams,
+sequences up to the track data); samples start at the first sample pointer. What changed between versions is read
+off the data:
+
+- sequences: 64 bytes (31 words, length, repeat; 7 per instrument, so the PWM field is cleared) in the first
+  versions, 128 later: the size at which every sequence has a plausible length and repeat and the instruments'
+  sequence numbers all exist (one size fits in every file of the archive);
+- samples: 8-bit with lengths when each pointer is the previous plus its length and 1; otherwise 4-bit, each ended
+  by a negative byte (the `MYM0DIGI` coding).
+
+Checked: all 121 load (`format.c` `load_untagged`); played against the originals' own replayers in Hatari
+(`tools/hatari-compare-sndh.sh`, and per-tick YM register comparison), the six comparable ones write the same
+periods, mixer and buzzer values on every tick (volumes differ only where timer effects write them between ticks).
+
 ### 6.5 Binary replayer (MYM_REPL.BIN) [R `PLAY_BIN.S`, `MULTSNDH.S`]
 
 `MYM_REPL.BIN` (`BUILD_BIN=1`) ends at `voicedatapoint`; the program appends three longs: `voice − &long0`,

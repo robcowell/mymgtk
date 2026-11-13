@@ -8,7 +8,8 @@ It keeps maxYMiser's screen layout: the panels and buttons at the top left, the 
 the channels below. It has the pattern editor (three YM tracks, and the STe DMA track when it's on;
 FastTracker 2 keys), the song editor with its preset patterns, the instrument banks and editor (de-tune matrix,
 sequences, parameters, digidrums), the sequence editor, transpose, remap, expand/shrink, zap, undo; loading and
-saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (ICE-packed files load).
+saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (ICE-packed files load), and
+importing the SNDHs of maxYMiser's first versions (2004-2006), which maxYMiser 1.67 can't load.
 
 - **Sound** (`docs/sound.md`): gwEm's replayer runs on an emulated STe (Musashi's 68000, the MFP's timers, the
   YM2149 and the DMA sound as Hatari has them), so songs, timer effects and digidrums sound as on the ST. Play

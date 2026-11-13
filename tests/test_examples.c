@@ -32,6 +32,22 @@ int main(int argc, char **argv)
         Buf b = {0};
         if (!err) mym_save_sndh(s, replay_sndh167, replay_sndh167_len, true, secs, &b);
         bool same = !err && b.len == len && !memcmp(b.data, in, len);
+        /* as maxYMiser's first versions saved it (no INST/TRAK/DIGI tags): found through the replayer's
+         * pointers, the same song (format.c load_untagged) */
+        static uint8_t old[1 << 20];
+        memcpy(old, in, len);
+        for (size_t i = 0; i + 8 <= len; i++)
+            if (!memcmp(old + i, "MYM1INST", 8) || !memcmp(old + i, "MYM0TRAK", 8) || !memcmp(old + i, "MYM1DIGI", 8))
+                memset(old + i, 0, 8);
+        MymSong *t = mym_new();
+        const char *err2 = mym_load_sndh(t, old, len);
+        bool same2 = !err2 && !memcmp(t->patterns, s->patterns, sizeof s->patterns) &&
+                     !memcmp(t->inst, s->inst, sizeof s->inst) && !memcmp(t->seq, s->seq, sizeof s->seq) &&
+                     !memcmp(t->songlist, s->songlist, sizeof s->songlist) && t->length == s->length &&
+                     !memcmp(t->digimem, s->digimem, MYM_DIGIMEM) && !memcmp(t->state + 3, s->state + 3, 61);
+        if (!same2) printf("%-14s untagged: %s\n", e->d_name, err2 ? err2 : "loads differently");
+        same = same && same2;
+        mym_free(t);
         printf("%-14s %s\n", e->d_name, err ? err : same ? "ok" : "saves back different");
         bad += !same;
         n++;

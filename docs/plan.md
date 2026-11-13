@@ -97,8 +97,10 @@ for sound.
   (docs/re/formats.md 10); round-trips all 814 corpus files. Year as maxYMiser keeps it (a Config setting).
 - MYM.CNF: maxYMiser's own format (checked on a file it saved), kept in ~/.config/mymgtk; Save CNF, Reload,
   the editor's defaults.
-- **M2 still to do:** importing maxYMiser's first (2005) versions' SNDHs
-  (122 archive tunes: no INST/TRAK markers; needs those versions' savers).
+- **M2's last item, done 2026-11-13:** maxYMiser's first versions' SNDHs (no tags) import through their replayer's
+  pointers (formats.md 6.4.1): all 121 of the archive's load (776 of its maxYMiser tunes in all; the other 35 are
+  hand-built SNDHs carrying the replayer, not editor files); checked against the originals in Hatari
+  (`tools/hatari-compare-sndh.sh`).
 - **M3** (sound): done. gwEm's binary replayer on Musashi's 68000 in an emulated STe (`src/engine/`,
   `docs/sound.md`): the MFP's timers, the YM2149 and DMA/LMC1992 ported from Hatari 2.4.1 (Rob chose Hatari's
   measured table; mymgtk is GPL-3.0-or-later). Play song / pattern (from a position), stop, jam notes as typed,

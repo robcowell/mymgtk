@@ -99,11 +99,22 @@ static const int8_t M0_SAMPLE[16] = {-128, -127, -126, -124, -123, -121, -118, -
 
 /* v: the 8 sample pointers (an INST tag 0x20 after them); seqend: the tag after the sequences; digi: the
  * DIGI tag; the INST and DIGI tags say each part's version (formats.md 3, 6.4) */
+static const char *load_voices_as(MymSong *s, const uint8_t *base, size_t len, size_t v, size_t seqend, size_t digi,
+                                  bool inst_m1, bool digi_m1);
+
 static const char *load_voices(MymSong *s, const uint8_t *base, size_t len, size_t v, size_t seqend, size_t digi)
 {
     const uint8_t *p = base + v;
-    bool inst_m1 = p[0x22] == 'M' && p[0x23] == '1';
-    bool digi_m1 = base[digi + 2] == 'M' && base[digi + 3] == '1';
+    return load_voices_as(s, base, len, v, seqend, digi, p[0x22] == 'M' && p[0x23] == '1',
+                          base[digi + 2] == 'M' && base[digi + 3] == '1');
+}
+
+/* inst_m1: 128-byte sequences (else the old 64-byte ones); digi_m1: 8-bit samples by length (else 4-bit, each
+ * ended by a negative byte) */
+static const char *load_voices_as(MymSong *s, const uint8_t *base, size_t len, size_t v, size_t seqend, size_t digi,
+                                  bool inst_m1, bool digi_m1)
+{
+    const uint8_t *p = base + v;
     /* (the editor's loader leaves the sample buffers and their Starts as they are: each sample, and the byte
      * after it, is copied in at its Start; docs/re/samples.md 10) */
     uint32_t start[MYM_SAMPLES];
@@ -211,6 +222,75 @@ static void copy_tag(const uint8_t *d, size_t len, const char *tag, char *out, s
         }
 }
 
+/* ---------------------------------------------------------------- maxYMiser's first versions' SNDHs
+ * maxYMiser 2004-2006 (and a few later saves) wrote no INST/TRAK tags (and often no DIGI tag), so 1.67 can't
+ * load them. Their layout is the same as 1.67's (formats.md 6.1), and the replayer in the file finds its data
+ * the same way: its init takes a self-relative pointer to the track data (lea p(pc),a0 [adda.l #n,a0]
+ * adda.l (a0),a0 [addq.l #8,a0: past the tag space, which the oldest have not]); the voice data follows that
+ * pointer (8 sample pointers, 32 instruments, digiparams, sequences). What differs is read off the data: the
+ * sequence size (64 bytes, 31 steps, in the first versions; 128 later): the one every sequence is plausible in
+ * and the instruments' sequence numbers fit; the samples: 8-bit with lengths if each pointer is the last plus
+ * its length and 1, else the old 4-bit ones. (Checked on the 121 such tunes in sndh.atari.org's archive.) */
+static int seq_size_fits(const uint8_t *d, size_t s0, size_t span, int size, int maxref)
+{
+    if (!span || span % (size_t)size) return 0;
+    size_t n = span / (size_t)size;
+    if ((int)n <= maxref) return 0;
+    for (size_t q = 0; q < n; q++) {
+        const uint8_t *r = d + s0 + q * (size_t)size;
+        int l = r[size - 2], rp = r[size - 1];
+        if (l < 1 || l > size / 2 - 1 || rp >= l) return 0;
+    }
+    return 1;
+}
+
+static const char *load_untagged(MymSong *s, const uint8_t *d, size_t len)
+{
+    if (len < 0x100 || d[0] != 0x60 || d[1] != 0x00)
+        return "its replayer doesn't start as maxYMiser's do";
+    size_t init = 2 + (size_t)(int16_t)be16(d + 2), tp = 0, gap = 0;
+    for (size_t o = init; o + 12 < len && o < init + 48; o += 2) {
+        if (d[o] != 0x41 || d[o + 1] != 0xFA) continue;          /* lea d16(pc),a0 */
+        size_t q = o + 2 + (size_t)(int16_t)be16(d + o + 2), k = o + 4;
+        if (d[k] == 0xD1 && d[k + 1] == 0xFC) { q += (size_t)(int32_t)be32(d + k + 2); k += 6; }   /* adda.l #n,a0 */
+        if (d[k] == 0xD1 && d[k + 1] == 0xD0) {                   /* adda.l (a0),a0 */
+            tp = q;
+            gap = d[k + 2] == 0x50 && d[k + 3] == 0x88 ? 8 : 0;    /* addq.l #8,a0 */
+            break;
+        }
+    }
+    if (!tp || tp + 0x900 > len)
+        return "its replayer's pointer to the song wasn't found";
+    size_t trak = tp + (size_t)(int32_t)be32(d + tp) + gap - 8, v = tp + 4;   /* (trak: where the tag would be) */
+    size_t ptr[MYM_SAMPLES];
+    for (int i = 0; i < MYM_SAMPLES; i++)
+        ptr[i] = v + 4 * (size_t)i + (size_t)(int32_t)be32(d + v + 4 * (size_t)i);
+    size_t digi = ptr[0] - 8, s0 = v + 0x848;
+    if (trak <= s0 || trak + 0x44A > len || digi < trak + 0x44A || ptr[0] > len)
+        return "its data isn't where its replayer says";
+    int maxref = 0;
+    for (int k = 0; k < MYM_INSTRUMENTS; k++)
+        for (int q = 0; q < SEQ_KINDS; q++)
+            if (d[v + 0x28 + 64 * (size_t)k + IN_SEQ + (size_t)q] > maxref) maxref = d[v + 0x28 + 64 * (size_t)k + IN_SEQ + (size_t)q];
+    bool seq128 = seq_size_fits(d, s0, trak - s0, 128, maxref);
+    if (!seq128 && !seq_size_fits(d, s0, trak - s0, 64, maxref))
+        return "its sequences aren't laid out as maxYMiser's";
+    bool digi8 = true;
+    for (int i = 0; i + 1 < MYM_SAMPLES; i++)
+        if (ptr[i + 1] - ptr[i] != (size_t)be16(d + v + 0x828 + 4 * (size_t)i) + 1) digi8 = false;
+    const char *err = load_voices_as(s, d, len, v, trak, digi, seq128, digi8);
+    if (err)
+        return err;
+    if (!seq128)                                     /* (seven sequences then: no PWM sequence, as the .MYI loader) */
+        for (int k = 0; k < MYM_INSTRUMENTS; k++) s->inst[k][IN_SEQ + SEQ_PWM] = 0;
+    load_songblock(s, d + trak, d + digi);
+    copy_tag(d, len, "TITL", s->title, sizeof s->title);
+    copy_tag(d, len, "COMM", s->artist, sizeof s->artist);
+    copy_tag(d, len, "YEAR", s->year, sizeof s->year);
+    snprintf(warning, sizeof warning, "imported from an early maxYMiser's SNDH (maxYMiser 1.67 can't load it)");
+    return NULL;
+}
+
 const char *mym_load_sndh(MymSong *s, const uint8_t *d, size_t len)
 {
     warning[0] = 0;
@@ -229,7 +309,7 @@ const char *mym_load_sndh(MymSong *s, const uint8_t *d, size_t len)
     long trak = inst >= 0 ? find(d, len, (size_t)inst, "MYM0TRAK") : -1;
     long digi = trak >= 0 ? find2(d, len, (size_t)trak, "MYM1DIGI", "MYM0DIGI") : -1;
     if (inst < 0 || trak < 0 || digi < 0)
-        return "it's from maxYMiser's first versions (2005), whose layout this can't read yet";
+        return load_untagged(s, d, len);
     const char *err = load_voices(s, d, len, (size_t)inst - 0x20, (size_t)trak, (size_t)digi);
     if (err)
         return err;
