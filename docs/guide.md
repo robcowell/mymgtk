@@ -17,32 +17,31 @@ tools/build-flatpak.sh --install                                  # or a Flatpak
 
 ## The screen
 
-maxYMiser's layout:
+It started from maxYMiser's screen and has been modernised where that helps:
 
-- **Top left: the panels.** The buttons beside them choose the panel:
-  - **About:** the song's title and artist.
-  - **Help:** the keys and effects.
-  - **Normal:** the song list, length, repeat, speed, TC rate, mutes and play clock.
-  - **Config:** scroll, timers, STe DMA mode, MIDI.
-  - **Zap/Pack:** clear the song, squish it.
-  - **Transps.:** transpose and change volumes.
-  - **Adv.Edit:** instrument copy and remap, expand/shrink, paste mode and column mask.
-  - **Disk Op.:** load and save SNDH, .MYS songs, .MYV voice sets, .MYI instruments.
-  - **S.E.Ext.:** the sequence generator, Morph, the sample editor.
-
-  The other buttons play, stop and record.
-- **Right: the instruments.** The names in four banks, the instrument editor (the de-tune matrix: which of
-  square, buzzer and timer each modulation acts on), its eight sequences and parameters, DIGIDRUMS (the 8
-  samples: a button each, the current one lit, empty ones dimmed), and the SEQUENCE EDITOR.
-
-The layout started from maxYMiser's and is being modernised where that makes it easier to use; the files, the
-sound and the keys stay maxYMiser's.
+- **The header bar:** undo and redo; the transport (**Song** plays the song, **Pattern** loops the patterns
+  shown, **Stop**, **Record**: the keys write notes, the button turns red); the **MIDI** ports, **Export WAV**
+  and the **Examples**.
+- **Top left: the panels**, a tab each:
+  - **Song:** the song list, length and repeat, speed, TC rate, mutes and the play clock.
+  - **Config:** scroll, timers, STe DMA, MIDI.
+  - **Transpose:** transpose and volume changes.
+  - **Adv. Edit:** instrument copy and remap, expand/shrink, paste mode and column mask.
+  - **Seq/Sample:** the sequence generator, Morph, the sample editor.
+  - **Zap/Pack:** clear the song or the instruments; squish.
+  - **Disk:** load and save SNDH, .MYS songs, .MYV voice sets, .MYI instruments.
+  - **Help** (every key) and **About** (title and artist).
+- **Right: the instruments.** All 32 in one list, in maxYMiser's banks of eight (the keypad's 1-8 pick in the
+  current bank); double-click a name to rename it. Under it the instrument editor (the de-tune matrix: which of
+  square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
+  look at the sequence, click to open it in the SEQUENCE EDITOR, N for the first unused), its parameters,
+  DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed) and the SEQUENCE
+  EDITOR.
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
-  each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours.
-
-The header bar has mymgtk's own additions: undo and redo, the **MIDI** ports, **Export WAV**, and the
-**Examples** (`examples/README.md`).
+  each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours, and the
+  channel and field the cursor is in are lit. Under the channels, a line says what the field under the cursor
+  holds, in words. **Ctrl+= / Ctrl+- / Ctrl+0** (or Ctrl+scroll) make their text bigger, smaller or as it was.
 
 ## Getting started
 
@@ -51,7 +50,7 @@ The header bar has mymgtk's own additions: undo and redo, the **MIDI** ports, **
    keys: Z to M and Q to P are two octaves, F1-F8 choose the octave. Notes sound as you type them.
 3. In the instrument and volume columns type hex digits; in an effect column a letter or digit, then its value
    (Help → FX lists the effects).
-4. **Normal** shows the song list: each position names a pattern for each track (BackSpace an empty one, Caps
+4. **Song** shows the song list: each position names a pattern for each track (BackSpace an empty one, Caps
    Lock a note-off, N the first unused pattern).
 5. Save with **Disk Op. → SNDH** (or Ctrl+S): the file any SNDH player plays, and maxYMiser and mymgtk open.
 

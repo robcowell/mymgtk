@@ -1,12 +1,14 @@
 /* The channels: maxYMiser's three YM tracks side by side (and the STe DMA track when STe DMA is on), each
  * headed "CHAN n" and the pattern it shows, 64 rows drawn with Pango in a monospace font, edited with
  * maxYMiser's (FastTracker 2's) keys. Cells read as maxYMiser shows them: "C-4 05 - S07 000". */
+#include <stdlib.h>
 #include <string.h>
 
 #include "edit.h"
 #include "engine/player.h"
 #include "palette.h"
 #include "ui.h"
+#include "widgets.h"
 
 #define GUTTER 3            /* row numbers */
 #define GAP 2               /* between tracks */
@@ -204,8 +206,11 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     g_object_unref(lay);
 }
 
+static void describe_cursor(Editor *e);
+
 void pattern_view_redraw(Editor *e)
 {
+    describe_cursor(e);
     if (e->track >= ed_shown_tracks(e)) {
         e->track = 0;
         e->col = 0;
@@ -673,26 +678,85 @@ static void mark(Editor *e, guint kv)
     }
 }
 
-static void describe_cursor(Editor *e)
+/* the line under the channels: what the field under the cursor holds, in words (escaped for markup) */
+static void inst_desc(MymSong *s, int n, GString *g)
 {
+    char name[17] = {0};
+    memcpy(name, mym_inst(s, n) + IN_NAME, IN_NAMELEN);
+    char *esc = g_markup_escape_text(name, -1);
+    g_string_append_printf(g, "<span foreground='" F_INST "'>instrument %02X</span>%s%s", n, name[0] ? " · " : "", esc);
+    g_free(esc);
+}
+
+static void field_info(Editor *e, GString *g)
+{
+    MymSong *s = e->song;
     uint8_t *r = cursor_row(e);
     int p = ed_current_pattern(e, e->track);
+    g_string_append_printf(g, "<b>%s</b> · pattern %02X · row %02X · ", mym_track_name(e->track), p, e->row);
     if (!r) {
-        ed_status(e, "%s shows a preset pattern: choose a pattern number above it to edit", mym_track_name(e->track));
+        g_string_append(g, "a preset pattern: choose a pattern number above the channel to edit one");
         return;
     }
-    const char *what = NULL;
+    char nt[4];
     if (e->track < MYM_YM_TRACKS) {
-        if (e->col >= YC_FX1 && e->col <= YC_FX1V2 && r[ROW_FX1])
-            what = mym_fx_help(r[ROW_FX1]);
-        else if (e->col >= YC_FX2 && r[ROW_FX2])
-            what = mym_fx_help(r[ROW_FX2]);
-        else if (e->col == YC_FX1 || e->col == YC_FX2)
-            what = "Effect: a letter or digit (Help lists them)";
+        int c = e->col;
+        if (c == YC_NOTE) {
+            if (r[ROW_NOTE] == MYM_NOTE_OFF) g_string_append(g, "<span foreground='" F_OFF "'>note off</span>");
+            else if (r[ROW_NOTE]) {
+                mym_note_text(r[ROW_NOTE], nt);
+                g_string_append_printf(g, "note <span foreground='" F_NOTE "'>%s</span>", nt);
+                if (r[ROW_INST]) { g_string_append(g, " with "); inst_desc(s, r[ROW_INST], g); }
+            } else g_string_append(g, "no note: type one (Z..M, Q..P), Caps Lock for a note off");
+        } else if (c == YC_INST1 || c == YC_INST2) {
+            if (r[ROW_INST]) inst_desc(s, r[ROW_INST], g);
+            else g_string_append(g, "no instrument: the last one plays on (01-20 in hex)");
+        } else if (c == YC_VOL) {
+            if (r[ROW_VOL]) g_string_append_printf(g, "<span foreground='" F_VOL "'>volume %X</span>: attenuation (0 loudest, F quietest)", r[ROW_VOL] & 15);
+            else g_string_append(g, "volume unchanged: a digit sets the attenuation (0 loudest)");
+        } else {
+            int t = c <= YC_FX1V2 ? r[ROW_FX1] : r[ROW_FX2], v = c <= YC_FX1V2 ? r[ROW_FX1V] : r[ROW_FX2V];
+            const char *h = t ? mym_fx_help((uint8_t)t) : NULL;
+            if (!t) g_string_append(g, "no effect: a letter or digit sets one (Help → FX lists them)");
+            else {
+                char *esc = g_markup_escape_text(h ? h : "an effect maxYMiser doesn't have", -1);
+                g_string_append_printf(g, "<span foreground='" F_FX "'>%c</span><span foreground='" F_FXV "'>%02X</span>: %s",
+                                       t, v, esc);
+                g_free(esc);
+                if (t && strchr("LAVMNFI8", t)) {
+                    if (v) g_string_append_printf(g, " · sequence %02X: %d steps", v, mym_seq_length(s, v));
+                    else g_string_append(g, " · sequence 00: none");
+                }
+            }
+        }
+    } else {
+        int base = e->col >= DC_NOTE2 ? 3 : 0, k = e->col - (base ? DC_NOTE2 : DC_NOTE1);
+        g_string_append_printf(g, "channel %d · ", base ? 2 : 1);
+        if (k == 0) {
+            if (r[base] == MYM_NOTE_OFF) g_string_append(g, "<span foreground='" F_OFF "'>note off</span>");
+            else if (r[base]) { mym_note_text(r[base], nt); g_string_append_printf(g, "note <span foreground='" F_NOTE "'>%s</span> (C-4 plays a sample at its own rate)", nt); }
+            else g_string_append(g, "no note");
+        } else if (k == 1) {
+            int n = r[base + 1];
+            if (n) g_string_append_printf(g, "<span foreground='" F_INST "'>sample %d</span>: %u bytes", n, mym_sample_len(s, n - 1));
+            else g_string_append(g, "no sample (1-8)");
+        } else {
+            if (r[base + 2]) g_string_append_printf(g, "<span foreground='" F_VOL "'>volume %X</span>: 0 loudest; up to the DMA volume levels (Config)", r[base + 2] & 15);
+            else g_string_append(g, "volume unchanged");
+        }
     }
-    ed_status(e, "%s · pattern %02X · row %02X%s%s%s", mym_track_name(e->track), p, e->row,
-              e->edit ? " · editing" : "", what ? " · " : "", what ? what : "");
 }
+
+static void describe_cursor(Editor *e)
+{
+    if (!e->info || !e->pattern) return;
+    GString *g = g_string_new(NULL);
+    field_info(e, g);
+    gtk_label_set_markup(GTK_LABEL(e->info), g->str);
+    g_string_free(g, TRUE);
+}
+
+void pattern_view_describe(Editor *e) { describe_cursor(e); }
 
 /* the keypad (7.1) and Ctrl/Shift + Up/Down (7.2): instruments, and in the DMA track its sample */
 static gboolean keypad(Editor *e, int sc, gboolean ctrl)
@@ -879,10 +943,38 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     gtk_widget_queue_draw(e->pattern);
 }
 
+/* the text size: Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+scroll (8-28 points, 12 by default; remembered) */
+static void set_size(View *v, int pt)
+{
+    pt = pt < 8 ? 8 : pt > 28 ? 28 : pt;
+    pango_font_description_set_size(v->font, pt * PANGO_SCALE);
+    PangoLayout *lay = gtk_widget_create_pango_layout(v->e->pattern, "0");
+    pango_layout_set_font_description(lay, v->font);
+    pango_layout_get_pixel_size(lay, &v->cw, &v->ch);
+    g_object_unref(lay);
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(v->e->pattern), track_x(MYM_TRACKS) * v->cw);
+    char t[8];
+    g_snprintf(t, sizeof t, "%d", pt);
+    setting_set("view", "pattern-size", t);
+    gtk_widget_queue_draw(v->e->pattern);
+}
+
+void pattern_view_zoom(Editor *e, int step)
+{
+    View *v = view_of(e);
+    int pt = pango_font_description_get_size(v->font) / PANGO_SCALE;
+    set_size(v, step ? pt + step : 12);
+    ed_status(e, "Pattern text %d pt (Ctrl+= / Ctrl+- / Ctrl+0)", pango_font_description_get_size(v->font) / PANGO_SCALE);
+}
+
 static gboolean on_scroll(GtkEventControllerScroll *c, double dx, double dy, gpointer data)
 {
-    (void)c; (void)dx;
+    (void)dx;
     Editor *e = data;
+    if (gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(c)) & GDK_CONTROL_MASK) {
+        pattern_view_zoom(e, dy < 0 ? 1 : -1);
+        return TRUE;
+    }
     move_row(e, dy > 0 ? 1 : -1);
     gtk_widget_queue_draw(e->pattern);
     return TRUE;
@@ -900,6 +992,9 @@ GtkWidget *pattern_view_new(Editor *e)
     View *v = g_new0(View, 1);
     v->e = e;
     v->font = pango_font_description_from_string("Monospace 12");
+    char *size = setting_get("view", "pattern-size");
+    if (size) pango_font_description_set_size(v->font, CLAMP(atoi(size), 8, 28) * PANGO_SCALE);
+    g_free(size);
     GtkWidget *area = gtk_drawing_area_new();
     e->pattern = area;
     PangoLayout *lay = gtk_widget_create_pango_layout(area, "0");
@@ -924,6 +1019,5 @@ GtkWidget *pattern_view_new(Editor *e)
     GtkEventController *sc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
     g_signal_connect(sc, "scroll", G_CALLBACK(on_scroll), e);
     gtk_widget_add_controller(area, sc);
-    (void)view_of;
     return area;
 }

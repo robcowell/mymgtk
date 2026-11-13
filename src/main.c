@@ -143,7 +143,7 @@ void ed_refresh_controls(Editor *e)
             gtk_widget_remove_css_class(b, "destructive-action");
     }
     ed_refresh_panels(e);
-    gtk_widget_queue_draw(e->pattern);
+    if (e->pattern) gtk_widget_queue_draw(e->pattern);
 }
 
 /* ---------------------------------------------------------------- files */
@@ -349,6 +349,9 @@ static gboolean window_key(GtkEventControllerKey *c, guint kv, guint code, GdkMo
         return TRUE;
     }
     if (ctrl && sc == 0x15) { ed_redo(e); return TRUE; }     /* Y */
+    if (ctrl && (sc == 0x0D || kv == GDK_KEY_plus || kv == GDK_KEY_KP_Add)) { pattern_view_zoom(e, 1); return TRUE; }
+    if (ctrl && (sc == 0x0C || kv == GDK_KEY_KP_Subtract)) { pattern_view_zoom(e, -1); return TRUE; }
+    if (ctrl && sc == 0x0B) { pattern_view_zoom(e, 0); return TRUE; }
     GtkWidget *focus = gtk_root_get_focus(GTK_ROOT(e->window));
     if (focus && (GTK_IS_TEXT(focus) || GTK_IS_EDITABLE(focus)))
         return FALSE;
@@ -456,6 +459,9 @@ static const char *CSS =
     "  border: 1px solid #2b3a5c; border-radius: 3px; font-family: monospace; }"
     ".sample-slots button { min-width: 0; padding: 2px 7px; font-family: monospace; }"
     ".sample-slots button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close).sample-empty:not(:checked) { color: #5c6b8c; font-weight: normal; }"
+    ".hexfield.seq-none { color: #3a4766; }"
+    ".field-info { padding: 3px 8px; background-color: #0c1220; color: #b8c8e8; border-top: 1px solid #2b3a5c; }"
+    ".bank-header { padding: 3px 8px 1px; color: #8ab6ff; font-weight: bold; background-color: #131b2e; }"
     ".hexfield:focus-within { border-color: #8ab6ff; box-shadow: 0 0 0 1px #3d6fb8; }"
     "entry { background-color: #0c1220; border: 1px solid #2b3a5c; }"
     "checkbutton check { background-color: #0c1220; border: 1px solid #3a4d76; }"
@@ -581,6 +587,9 @@ static void activate(GtkApplication *app, gpointer data)
     g_signal_connect_swapped(redo, "clicked", G_CALLBACK(ed_redo), e);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), undo);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), redo);
+    GtkWidget *transport = transport_new(e);
+    gtk_widget_set_margin_start(transport, 12);
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hb), transport);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), examples_button(e));
     GtkWidget *wav = gtk_button_new_with_label("Export WAV");
     gtk_widget_set_tooltip_text(wav, "Render the song once through, as the ST plays it, to a WAV file");
@@ -589,7 +598,7 @@ static void activate(GtkApplication *app, gpointer data)
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), midi_button_new(e));
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
 
-    /* maxYMiser's screen: [panel area | buttons] over the channels, the instruments down the right */
+    /* the screen (after maxYMiser's): the panels (tabbed) over the channels, the instruments down the right */
     GtkWidget *screen = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(screen), 8);
     gtk_grid_set_row_spacing(GTK_GRID(screen), 8);
@@ -597,12 +606,23 @@ static void activate(GtkApplication *app, gpointer data)
     gtk_widget_set_margin_end(screen, 8);
     gtk_widget_set_margin_top(screen, 6);
     GtkWidget *top = panels_new(e);
-    gtk_widget_set_size_request(top, -1, 330);
+    gtk_widget_set_size_request(top, -1, 300);
     gtk_widget_set_vexpand(top, FALSE);          /* (the channels take the rest, as on the ST) */
     gtk_grid_attach(GTK_GRID(screen), top, 0, 0, 1, 1);
     GtkWidget *chans = pattern_view_new(e);
     GtkWidget *cf = gtk_frame_new(NULL);
-    gtk_frame_set_child(GTK_FRAME(cf), chans);
+    GtkWidget *cbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *csw = gtk_scrolled_window_new();          /* (larger text scrolls sideways, not the window wider) */
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(csw), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(csw), chans);
+    gtk_widget_set_vexpand(csw, TRUE);
+    gtk_box_append(GTK_BOX(cbox), csw);
+    e->info = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(e->info), 0);
+    gtk_label_set_ellipsize(GTK_LABEL(e->info), PANGO_ELLIPSIZE_END);
+    gtk_widget_add_css_class(e->info, "field-info");
+    gtk_box_append(GTK_BOX(cbox), e->info);
+    gtk_frame_set_child(GTK_FRAME(cf), cbox);
     gtk_widget_set_hexpand(cf, TRUE);
     gtk_widget_set_vexpand(cf, TRUE);
     gtk_grid_attach(GTK_GRID(screen), cf, 0, 1, 1, 1);

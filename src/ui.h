@@ -35,6 +35,7 @@ typedef struct Editor {
     GtkWidget *add, *editvol, *length, *repeat, *speed, *tc, *bpm, *zync;
     GtkWidget *mutes[MYM_TRACKS];
     GtkWidget *rec_song, *rec_pattern;
+    GtkWidget *info;                /* the line under the channels: the field under the cursor, in words */
     /* playback (M3) */
     gboolean sound;                 /* the audio output is open */
     gboolean stale;                 /* the song changed since it went into the player */
@@ -70,6 +71,8 @@ void ed_reapply_cnf(Editor *e);    /* (Zap: the configuration over the cleared s
 GtkWidget *pattern_view_new(Editor *e);
 void pattern_view_redraw(Editor *e);
 void pattern_view_new_patterns(Editor *e, gboolean all);   /* Shift+N / Ctrl+N */
+void pattern_view_zoom(Editor *e, int step);
+void pattern_view_describe(Editor *e);     /* the info line, again */   /* the text size: +1, -1, 0 = the default */
 GtkWidget *song_view_new(Editor *e);
 void song_view_redraw(Editor *e);
 GtkWidget *inst_column_new(Editor *e);      /* the instrument selector and editor (the right of the screen) */
@@ -92,7 +95,8 @@ void midi_start(Editor *e);
 void ed_midi_in(Editor *e, const uint8_t *msg, int n);      /* export.c: the song once through, as a WAV */              /* its key let go */
 void ed_play_at(Editor *e, gboolean from_top, gboolean pattern, int row);
 void seq_panel_refresh(Editor *e);
-GtkWidget *panels_new(Editor *e);           /* the panel area and the buttons */
+GtkWidget *panels_new(Editor *e);           /* the panel area, a tab for each panel */
+GtkWidget *transport_new(Editor *e);        /* play song / pattern, stop, record (the header bar) */
 void panels_show(Editor *e, const char *name);
 void panels_disk(Editor *e, gboolean save);   /* Ctrl+F / Ctrl+S: load or save an SNDH */
 

@@ -21,28 +21,14 @@ static uint8_t *cur_inst(void)
 }
 
 /* ---------------------------------------------------------------- the selector */
-static GtkWidget *names, *banks[4];
-
-static void select_bank(GtkToggleButton *b, gpointer data)
-{
-    (void)data;
-    if (!gtk_toggle_button_get_active(b) || loading)
-        return;
-    int bank = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "bank"));
-    E->song->state[ST_INSTBANK] = (uint8_t)bank;
-    int n = E->song->state[ST_CURINST];
-    if (n < 1 || (n - 1) / 8 != bank)
-        ed_select_instrument(E, bank * 8 + 1);
-    else
-        inst_panel_refresh(E);
-}
+static GtkWidget *names, *names_sw, *name_edit[MYM_INSTRUMENTS], *name_row[MYM_INSTRUMENTS];
 
 static void row_selected(GtkListBox *lb, GtkListBoxRow *row, gpointer data)
 {
     (void)lb; (void)data;
     if (loading || !row)
         return;
-    ed_select_instrument(E, E->song->state[ST_INSTBANK] * 8 + gtk_list_box_row_get_index(row) + 1);
+    ed_select_instrument(E, gtk_list_box_row_get_index(row) + 1);
 }
 
 static void rename_inst(GtkEditable *ed, gpointer data)
@@ -59,33 +45,74 @@ static void rename_inst(GtkEditable *ed, gpointer data)
     ed_changed(E);
 }
 
+/* the 32 instruments in one list (maxYMiser showed a bank of 8 at a time), headed in groups of 8: the keypad's
+ * banks (1-8 pick in the current bank) */
+static void bank_header(GtkListBoxRow *row, GtkListBoxRow *before, gpointer data)
+{
+    (void)before; (void)data;
+    int i = gtk_list_box_row_get_index(row);
+    if (i % 8) { gtk_list_box_row_set_header(row, NULL); return; }
+    static const char *LAB[4] = {"01–08", "09–10", "11–18", "19–20"};   /* (hex, as maxYMiser numbers them) */
+    char t[32];
+    g_snprintf(t, sizeof t, "Bank %d · %s", i / 8 + 1, LAB[i / 8]);
+    GtkWidget *l = small_label(t);
+    gtk_widget_add_css_class(l, "bank-header");
+    gtk_list_box_row_set_header(row, l);
+}
+
 GtkWidget *inst_selector_new(Editor *e)
 {
     E = e;
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     names = gtk_list_box_new();
-    gtk_widget_add_css_class(names, "boxed-list");
     gtk_widget_add_css_class(names, "inst-names");
-    gtk_widget_set_hexpand(names, TRUE);
-    g_signal_connect(names, "row-selected", G_CALLBACK(row_selected), NULL);
-    gtk_box_append(GTK_BOX(box), names);
-    GtkWidget *col = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    static const char *LAB[4] = {"01-08", "09-10", "11-18", "19-20"};   /* (hex, as maxYMiser labels them) */
-    for (int b = 0; b < 4; b++) {
-        banks[b] = gtk_toggle_button_new_with_label(LAB[b]);
-        gtk_widget_add_css_class(banks[b], "monospace");
-        gtk_widget_set_vexpand(banks[b], TRUE);
-        g_object_set_data(G_OBJECT(banks[b]), "bank", GINT_TO_POINTER(b));
-        if (b)
-            gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(banks[b]), GTK_TOGGLE_BUTTON(banks[0]));
-        g_signal_connect(banks[b], "toggled", G_CALLBACK(select_bank), NULL);
-        gtk_box_append(GTK_BOX(col), banks[b]);
+    gtk_list_box_set_header_func(GTK_LIST_BOX(names), bank_header, NULL, NULL);
+    for (int i = 0; i < MYM_INSTRUMENTS; i++) {
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        char num[4];
+        g_snprintf(num, sizeof num, "%02X", i + 1);
+        GtkWidget *l = gtk_label_new(num);
+        gtk_widget_add_css_class(l, "monospace");
+        gtk_widget_add_css_class(l, "inst-num");
+        gtk_box_append(GTK_BOX(row), l);
+        name_edit[i] = gtk_editable_label_new("");
+        gtk_widget_set_hexpand(name_edit[i], TRUE);
+        gtk_editable_set_max_width_chars(GTK_EDITABLE(name_edit[i]), IN_NAMELEN);
+        g_signal_connect(name_edit[i], "changed", G_CALLBACK(rename_inst), GINT_TO_POINTER(i + 1));
+        gtk_widget_set_tooltip_text(name_edit[i], "Double-click to rename");
+        gtk_box_append(GTK_BOX(row), name_edit[i]);
+        gtk_list_box_append(GTK_LIST_BOX(names), row);
+        name_row[i] = GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(names), i));
     }
-    gtk_box_append(GTK_BOX(box), col);
-    return box;
+    g_signal_connect(names, "row-selected", G_CALLBACK(row_selected), NULL);
+    names_sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(names_sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(names_sw), names);
+    gtk_widget_set_size_request(names_sw, -1, 220);
+    return names_sw;
+}
+
+/* the current instrument's row in view */
+static gboolean show_current(gpointer d)
+{
+    (void)d;
+    int cur = E->song->state[ST_CURINST];
+    if (cur < 1) return G_SOURCE_REMOVE;
+    graphene_point_t p;
+    if (!gtk_widget_compute_point(name_row[cur - 1], names, &GRAPHENE_POINT_INIT(0, 0), &p)) return G_SOURCE_REMOVE;
+    GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(names_sw));
+    double top = gtk_adjustment_get_value(a), page = gtk_adjustment_get_page_size(a);
+    int rh = gtk_widget_get_height(name_row[cur - 1]);
+    if (p.y < top || p.y + rh > top + page)
+        gtk_adjustment_set_value(a, p.y - (page - rh) / 2);
+    return G_SOURCE_REMOVE;
 }
 
 /* ---------------------------------------------------------------- the instrument's fields */
+static const char *SEQTIP[SEQ_KINDS] = {
+    "Volume sequence: $F loudest, $0 silent", "Arpeggio sequence: semitones (signed)",
+    "Vibrato sequence: YM period offsets", "Mixer sequence: $NSBT (noise, square, buzzer, timer effect)",
+    "Noise sequence: $00-$1F", "Fixed frequency sequence: YM periods ($FFFF: the note)",
+    "Timer sequence: the timer effect's steps", "PWM sequence: added to the pulse width"};
 static GtkWidget *matrix[6][3], *seqf[SEQ_KINDS], *param[9], *digi_sample, *rate, *ratehz;
 
 static void byte_changed(GtkWidget *w, int v, gpointer data)
@@ -536,34 +563,19 @@ void inst_panel_refresh(Editor *e)
 {
     MymSong *s = e->song;
     loading = TRUE;
-    int bank = s->state[ST_INSTBANK] & 3;
-    for (int b = 0; b < 4; b++)
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(banks[b]), b == bank);
-    GtkWidget *child;
-    while ((child = gtk_widget_get_first_child(names)))
-        gtk_list_box_remove(GTK_LIST_BOX(names), child);
     int cur = s->state[ST_CURINST];
-    for (int i = 0; i < 8; i++) {
-        int n = bank * 8 + i + 1;
+    for (int i = 0; i < MYM_INSTRUMENTS; i++) {
         char name[17] = {0};
-        memcpy(name, mym_inst(s, n) + IN_NAME, IN_NAMELEN);
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-        char num[4];
-        g_snprintf(num, sizeof num, "%02X", n);
-        GtkWidget *l = gtk_label_new(num);
-        gtk_widget_add_css_class(l, "monospace");
-        gtk_widget_add_css_class(l, "inst-num");
-        gtk_box_append(GTK_BOX(row), l);
-        GtkWidget *en = gtk_editable_label_new(name);
-        gtk_widget_set_hexpand(en, TRUE);
-        gtk_editable_set_max_width_chars(GTK_EDITABLE(en), IN_NAMELEN);
-        g_signal_connect(en, "changed", G_CALLBACK(rename_inst), GINT_TO_POINTER(n));
-        gtk_widget_set_tooltip_text(en, "Double-click to rename");
-        gtk_box_append(GTK_BOX(row), en);
-        gtk_list_box_append(GTK_LIST_BOX(names), row);
-        if (n == cur)
-            gtk_list_box_select_row(GTK_LIST_BOX(names), gtk_list_box_get_row_at_index(GTK_LIST_BOX(names), i));
+        memcpy(name, mym_inst(s, i + 1) + IN_NAME, IN_NAMELEN);
+        if (strcmp(gtk_editable_get_text(GTK_EDITABLE(name_edit[i])), name) &&
+            !gtk_editable_label_get_editing(GTK_EDITABLE_LABEL(name_edit[i])))
+            gtk_editable_set_text(GTK_EDITABLE(name_edit[i]), name);
     }
+    if (cur >= 1) {
+        gtk_list_box_select_row(GTK_LIST_BOX(names), GTK_LIST_BOX_ROW(name_row[cur - 1]));
+        g_idle_add(show_current, NULL);
+    } else
+        gtk_list_box_unselect_all(GTK_LIST_BOX(names));
     uint8_t *in = cur_inst();
     static uint8_t blank[MYM_INSTBYTES];
     if (!in)
@@ -571,8 +583,26 @@ void inst_panel_refresh(Editor *e)
     for (int r = 0; r < 6; r++)
         for (int c = 0; c < 3; c++)
             gtk_check_button_set_active(GTK_CHECK_BUTTON(matrix[r][c]), (in[IN_PORTA + r] & (4 >> c)) != 0);
-    for (int k = 0; k < SEQ_KINDS; k++)
-        hexfield_set(seqf[k], in[IN_SEQ + k]);
+    /* the sequence fields: dimmed when none; their tooltips show the sequence */
+    for (int k = 0; k < SEQ_KINDS; k++) {
+        int q = in[IN_SEQ + k];
+        hexfield_set(seqf[k], q);
+        GString *t = g_string_new(SEQTIP[k]);
+        if (!q) {
+            gtk_widget_add_css_class(seqf[k], "seq-none");
+            g_string_append(t, "\nNone. Type a number, or N for the first unused sequence");
+        } else {
+            gtk_widget_remove_css_class(seqf[k], "seq-none");
+            int len = mym_seq_length(s, q), rep = mym_seq_repeat(s, q);
+            g_string_append_printf(t, "\nSequence %02X: %d step%s, repeating from %02X\n", q, len, len == 1 ? "" : "s", rep);
+            for (int i = 0; i < len && i < 16; i++)
+                g_string_append_printf(t, "%s%X", i ? " " : "", mym_seq_word(s, q, i));
+            if (len > 16) g_string_append(t, " …");
+            g_string_append(t, "\nClick: it shows in the sequence editor");
+        }
+        gtk_widget_set_tooltip_text(seqf[k], t->str);
+        g_string_free(t, TRUE);
+    }
     static const int OFF[9] = {IN_VOLUME, IN_SEQSPEED, IN_FREQRES, IN_BUZZWAVE, IN_STARTSYNC, IN_DETCOARSE,
                                IN_DETFINE, IN_PULSEWIDTH, IN_DIGI};
     for (int i = 0; i < 9; i++) {
@@ -665,11 +695,6 @@ GtkWidget *inst_column_new(Editor *e)
     grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(grid), 4);
     static const char *SEQ[SEQ_KINDS] = {"Vol", "Arp", "Vib", "Mix", "Noi", "Fix", "Tim", "PWM"};
-    static const char *SEQTIP[SEQ_KINDS] = {
-        "Volume sequence: $F loudest, $0 silent", "Arpeggio sequence: semitones (signed)",
-        "Vibrato sequence: YM period offsets", "Mixer sequence: $NSBT (noise, square, buzzer, timer effect)",
-        "Noise sequence: $00-$1F", "Fixed frequency sequence: YM periods ($FFFF: the note)",
-        "Timer sequence: the timer effect's steps", "PWM sequence: added to the pulse width"};
     for (int k = 0; k < SEQ_KINDS; k++) {
         int c = k < 7 ? k : 0, r = k < 7 ? 0 : 2;
         GtkWidget *l = small_label(SEQ[k]);
@@ -677,7 +702,6 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_grid_attach(GTK_GRID(grid), l, c, r, 1, 1);
         seqf[k] = hexfield_new(2, 0, 255, seqfield_changed, GINT_TO_POINTER(k));
         hexfield_set_next(seqf[k], unused_seq);
-        gtk_widget_set_tooltip_text(seqf[k], SEQTIP[k]);
         GtkEventController *fc = gtk_event_controller_focus_new();
         g_signal_connect(fc, "enter", G_CALLBACK(seqfield_focus), GINT_TO_POINTER(k));
         gtk_widget_add_controller(seqf[k], fc);

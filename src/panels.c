@@ -104,7 +104,8 @@ static const char *HELP_KEYS =
     "A Adv.Edit  B About  C Config  D Disk Op.  E S.E.Ext.  H Help  T Transps.  X Normal\n"
     "F load an SNDH  S save one  O song editor  Q sequence editor  N four unused patterns\n"
     "L / P  the sequence's length / repeat   U  the sequence number   V  the instrument's volume sequence\n"
-    "Ctrl+Z / Ctrl+Y   undo / redo (mymgtk's; maxYMiser's Ctrl+Z is Zap/Pack)\n\n"
+    "Ctrl+Z / Ctrl+Y   undo / redo (mymgtk's; maxYMiser's Ctrl+Z is Zap/Pack)\n"
+    "Ctrl+= / Ctrl+- / Ctrl+0   the channels' text bigger / smaller / as it was (or Ctrl+scroll)\n\n"
     "SONG EDITOR (Normal)\n"
     "hex digits     pattern number    N  the first unused pattern   Shift+arrows  the pattern +/- 1\n"
     "F3 F4 F5       cut, copy, paste an entry   Alt+Down/Up  mark positions   Alt+F3 F4 F5  cut, copy, paste them\n"
@@ -1104,13 +1105,27 @@ static GtkWidget *seext_panel(void)
     return b;
 }
 
-/* ---------------------------------------------------------------- the stack and the buttons */
-static void show_clicked(GtkButton *b, gpointer name) { (void)b; panels_show(E, name); }
+/* ---------------------------------------------------------------- the stack and its tabs */
+static GtkWidget *panel_tab[9];
+static const char *panel_name[9];
+static gboolean switching;
 
 void panels_show(Editor *e, const char *name)
 {
     gtk_stack_set_visible_child_name(GTK_STACK(e->panels), name);
+    switching = TRUE;
+    for (int i = 0; i < 9; i++)
+        if (panel_tab[i] && !g_strcmp0(panel_name[i], name))
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(panel_tab[i]), TRUE);
+    switching = FALSE;
     ed_refresh_controls(e);
+}
+
+static void tab_toggled(GtkToggleButton *t, gpointer d)
+{
+    (void)d;
+    if (switching || !gtk_toggle_button_get_active(t)) return;
+    panels_show(E, g_object_get_data(G_OBJECT(t), "panel"));
 }
 
 static void rec_clicked(GtkButton *b, gpointer d)
@@ -1161,51 +1176,77 @@ void ed_refresh_panels(Editor *e)
     filling = FALSE;
 }
 
+/* The panel area: a tab for each panel over it (they were maxYMiser's button grid), the transport in the header
+ * bar (transport_new) */
 GtkWidget *panels_new(Editor *e)
 {
     E = e;
-    GtkWidget *row = hbox(6);
+    GtkWidget *box = vbox(4);
     e->panels = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(e->panels), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
-    struct { const char *name; GtkWidget *(*make)(void); } P[] = {
-        {"about", about_panel}, {"help", help_panel}, {"normal", normal_panel}, {"config", config_panel},
-        {"zap", zap_panel}, {"transps", transps_panel}, {"advedit", advedit_panel}, {"diskop", diskop_panel},
-        {"seext", seext_panel},
+    struct { const char *name, *title, *tip; GtkWidget *(*make)(void); } P[] = {
+        {"normal", "Song", "The song list, speed, rate, mutes, the play clock (Ctrl+X)", normal_panel},
+        {"config", "Config", "Scroll, timers, STe DMA, MIDI, the year (Ctrl+C)", config_panel},
+        {"transps", "Transpose", "Transpose and volume changes (Ctrl+T)", transps_panel},
+        {"advedit", "Adv. Edit", "Instrument copy and remap, expand/shrink, paste mode and column mask (Ctrl+A)", advedit_panel},
+        {"seext", "Seq/Sample", "The sequence generator, Morph and the sample editor (Ctrl+E)", seext_panel},
+        {"zap", "Zap/Pack", "Clear the song or the instruments; squish (Ctrl+Z is undo here)", zap_panel},
+        {"diskop", "Disk", "Load and save SNDH, songs, voice sets, instruments (Ctrl+D)", diskop_panel},
+        {"help", "Help", "Keys, effects, the YM and DMA, MIDI (Ctrl+H)", help_panel},
+        {"about", "About", "The song's title and artist; credits (Ctrl+B)", about_panel},
     };
-    static const char *TITLES[] = {"About", "Help", "Normal", "Config", "Zap / Pack", "Transps.", "Adv. Edit",
-                                   "Disk Op.", "S.E. Ext."};
+    GtkWidget *tabs = hbox(0);
+    gtk_widget_add_css_class(tabs, "linked");
+    gtk_widget_add_css_class(tabs, "panel-tabs");
+    GtkWidget *first = NULL;
     for (size_t i = 0; i < G_N_ELEMENTS(P); i++) {
-        GtkWidget *content = P[i].make();
-        GtkWidget *f = panel_frame(TITLES[i], content);
-        gtk_stack_add_named(GTK_STACK(e->panels), f, P[i].name);
+        gtk_stack_add_named(GTK_STACK(e->panels), panel_frame(NULL, P[i].make()), P[i].name);
+        GtkWidget *t = gtk_toggle_button_new_with_label(P[i].title);
+        gtk_widget_set_tooltip_text(t, P[i].tip);
+        gtk_widget_set_hexpand(t, TRUE);
+        if (first) gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(t), GTK_TOGGLE_BUTTON(first));
+        else first = t;
+        g_object_set_data(G_OBJECT(t), "panel", (gpointer)P[i].name);
+        g_signal_connect(t, "toggled", G_CALLBACK(tab_toggled), NULL);
+        gtk_box_append(GTK_BOX(tabs), t);
+        panel_tab[i] = t;
+        panel_name[i] = P[i].name;
     }
-    gtk_widget_set_hexpand(e->panels, TRUE);
-    gtk_box_append(GTK_BOX(row), e->panels);
+    gtk_box_append(GTK_BOX(box), tabs);
+    gtk_widget_set_vexpand(e->panels, TRUE);
+    gtk_box_append(GTK_BOX(box), e->panels);
+    gtk_stack_set_visible_child_name(GTK_STACK(e->panels), "normal");   /* (the rest isn't built yet) */
+    switching = TRUE;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(first), TRUE);
+    switching = FALSE;
+    return box;
+}
 
-    GtkWidget *grid = gtk_grid_new();
-    gtk_grid_set_row_homogeneous(GTK_GRID(grid), TRUE);
-    gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
-    gtk_grid_set_row_spacing(GTK_GRID(grid), 3);
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 3);
-    static const char *L1[7] = {"ABOUT", "HELP", "NORMAL", "CONFIG", "ZAP/PACK", "TRANSPS.", "ADV.EDIT"};
-    static const char *N1[7] = {"about", "help", "normal", "config", "zap", "transps", "advedit"};
-    for (int i = 0; i < 7; i++)
-        gtk_grid_attach(GTK_GRID(grid), flat_button(L1[i], NULL, G_CALLBACK(show_clicked), (gpointer)N1[i]), 0, i, 1, 1);
-    GtkWidget *play = flat_button("PLAY SNG", "Play the song from the song position (Return; Ctrl+Return from the top)",
-                                  G_CALLBACK(play_clicked), GINT_TO_POINTER(0));
-    GtkWidget *playp = flat_button("PLAY PTN", "Play the patterns shown, looping (the key left of 1)",
-                                   G_CALLBACK(play_clicked), GINT_TO_POINTER(1));
-    gtk_grid_attach(GTK_GRID(grid), play, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), playp, 1, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), flat_button("STOP", "Stop (and stop recording)", G_CALLBACK(stop_clicked), NULL), 1, 2, 1, 1);
-    e->rec_song = flat_button("REC. SNG", "Record: notes you type go in at the cursor (Space)", G_CALLBACK(rec_clicked), NULL);
-    e->rec_pattern = flat_button("REC. PTN", "Record: notes you type go in at the cursor (Space)", G_CALLBACK(rec_clicked), NULL);
-    gtk_grid_attach(GTK_GRID(grid), e->rec_song, 1, 3, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), e->rec_pattern, 1, 4, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), flat_button("DISK OP.", NULL, G_CALLBACK(show_clicked), "diskop"), 1, 5, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), flat_button("S.E.EXT.", NULL, G_CALLBACK(show_clicked), "seext"), 1, 6, 1, 1);
-    gtk_widget_set_size_request(grid, 240, -1);
-    gtk_box_append(GTK_BOX(row), grid);
-    gtk_stack_set_visible_child_name(GTK_STACK(e->panels), "about");
-    return row;
+/* the transport, in the header bar: play the song, play the patterns, stop, record */
+GtkWidget *transport_new(Editor *e)
+{
+    E = e;
+    GtkWidget *box = hbox(0);
+    gtk_widget_add_css_class(box, "linked");
+    struct { const char *icon, *label, *tip; GCallback cb; gpointer d; } B[] = {
+        {"media-playback-start-symbolic", "Song", "Play the song from the song position (Return; Ctrl+Return from the top)",
+         G_CALLBACK(play_clicked), GINT_TO_POINTER(0)},
+        {"media-playlist-repeat-symbolic", "Pattern", "Play the patterns shown, looping (the # key; Shift: from the row)",
+         G_CALLBACK(play_clicked), GINT_TO_POINTER(1)},
+        {"media-playback-stop-symbolic", "Stop", "Stop (and stop recording) (Space)", G_CALLBACK(stop_clicked), NULL},
+        {"media-record-symbolic", "Record", "Record: the keys write notes at the cursor (Space when stopped; Right Shift: record and play)",
+         G_CALLBACK(rec_clicked), NULL},
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(B); i++) {
+        GtkWidget *b = gtk_button_new();
+        GtkWidget *c = adw_button_content_new();
+        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(c), B[i].icon);
+        adw_button_content_set_label(ADW_BUTTON_CONTENT(c), B[i].label);
+        gtk_button_set_child(GTK_BUTTON(b), c);
+        gtk_widget_set_tooltip_text(b, B[i].tip);
+        g_signal_connect(b, "clicked", B[i].cb, B[i].d);
+        gtk_box_append(GTK_BOX(box), b);
+        if (i == 3) e->rec_song = e->rec_pattern = b;
+    }
+    return box;
 }
