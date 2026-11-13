@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.robcowell.mymgtk</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>mymgtk</name>
+  <summary>Write Atari ST music for maxYMiser</summary>
+  <description>
+    <p>
+      An editor for music in gwEm's maxYMiser format: the Atari ST's YM2149 with its timer effects (SID, sync
+      buzzer, PWM, digidrums) and the STe's DMA sound. It keeps maxYMiser's screen layout and keys, loads and saves
+      its SNDH, song, voice set and instrument files exactly as maxYMiser does, and plays them with gwEm's own
+      replayer on an emulated STe.
+    </p>
+    <ul>
+      <li>Pattern editor, song list, instruments, sequences, samples</li>
+      <li>Sound as on the ST: the YM2149 and STe DMA emulation from Hatari</li>
+      <li>MIDI in and out, as maxYMiser: notes, controllers, clock</li>
+      <li>Export WAV; example songs</li>
+    </ul>
+    <p>maxYMiser is by Gareth Morris (gwEm); this is an independent editor for its files.</p>
+  </description>
+  <launchable type="desktop-id">io.github.robcowell.mymgtk.desktop</launchable>
+  <developer id="io.github.robcowell">
+    <name>Rob Cowell</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.6" date="2026-11-13"/>
+  </releases>
+</component>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="8" y="8" width="112" height="112" rx="20" fill="#20232b"/>
+  <rect x="8" y="8" width="112" height="112" rx="20" fill="none" stroke="#3b4150" stroke-width="2"/>
+  <!-- a tracker's rows -->
+  <g fill="#3d4456">
+    <rect x="22" y="26" width="38" height="7" rx="2"/><rect x="66" y="26" width="40" height="7" rx="2"/>
+    <rect x="22" y="40" width="38" height="7" rx="2"/><rect x="66" y="40" width="40" height="7" rx="2"/>
+    <rect x="22" y="82" width="38" height="7" rx="2"/><rect x="66" y="82" width="40" height="7" rx="2"/>
+    <rect x="22" y="96" width="38" height="7" rx="2"/><rect x="66" y="96" width="40" height="7" rx="2"/>
+  </g>
+  <!-- the row playing -->
+  <rect x="18" y="54" width="92" height="20" rx="4" fill="#e8a33d" opacity="0.9"/>
+  <!-- a square wave across it -->
+  <path d="M14 76 V52 H34 V76 H54 V52 H74 V76 H94 V52 H114" fill="none" stroke="#7fd1ff" stroke-width="5"
+        stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

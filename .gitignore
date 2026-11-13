@@ -20,3 +20,7 @@ tests/test_examples
 tests/test_edit
 tests/test_midi
 tests/midisend
+flatpak-build/
+flatpak-repo/
+.flatpak-builder/
+mymgtk.flatpak

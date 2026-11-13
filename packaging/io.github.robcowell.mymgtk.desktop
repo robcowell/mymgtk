@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=mymgtk
+GenericName=Chiptune Tracker
+Comment=Write Atari ST music for maxYMiser: YM2149 and STe DMA
+Exec=mymgtk %f
+Icon=io.github.robcowell.mymgtk
+Terminal=false
+Categories=AudioVideo;Audio;Music;Sequencer;
+Keywords=tracker;chiptune;atari;ym2149;sndh;maxymiser;
+MimeType=audio/x-sndh;
+StartupNotify=true

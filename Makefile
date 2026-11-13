@@ -125,3 +125,16 @@ tests/test_examples: tests/test_examples.c $(ENGINE) src/replay_data.o
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 .PHONY: examples
+
+# install (PREFIX, DESTDIR): the program, its examples (found in $XDG_DATA_DIRS/mymgtk/examples), the desktop entry,
+# icon and AppStream metainfo
+PREFIX ?= /usr/local
+install: mymgtk
+	install -Dm755 mymgtk $(DESTDIR)$(PREFIX)/bin/mymgtk
+	install -d $(DESTDIR)$(PREFIX)/share/mymgtk/examples
+	install -m644 examples/*.SND examples/README.md $(DESTDIR)$(PREFIX)/share/mymgtk/examples/
+	install -Dm644 packaging/io.github.robcowell.mymgtk.desktop $(DESTDIR)$(PREFIX)/share/applications/io.github.robcowell.mymgtk.desktop
+	install -Dm644 packaging/io.github.robcowell.mymgtk.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/io.github.robcowell.mymgtk.svg
+	install -Dm644 packaging/io.github.robcowell.mymgtk.metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/io.github.robcowell.mymgtk.metainfo.xml
+
+.PHONY: install

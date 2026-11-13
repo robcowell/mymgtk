@@ -528,6 +528,7 @@ static void activate(GtkApplication *app, gpointer data)
     gtk_css_provider_load_from_string(css, CSS);
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),
                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    gtk_window_set_default_icon_name("io.github.robcowell.mymgtk");
     e->window = ADW_APPLICATION_WINDOW(adw_application_window_new(app));
     gtk_window_set_default_size(GTK_WINDOW(e->window), 1280, 860);
 
