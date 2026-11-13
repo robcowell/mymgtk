@@ -60,8 +60,10 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             break;
         int y = i * v->ch;
         bool inside = pos < len;
-        if (pos == e->songpos)                   /* the song position: the cursor bar */
+        if (pos == e->songpos) {                 /* the song position: the cursor bar, its number lit */
             palette_fill(cr, C_CURSOR_ROW, gtk_widget_has_focus(GTK_WIDGET(area)) ? 0.85 : 0.55, 0, y, w, v->ch);
+            palette_fill(cr, C_CURSOR_ROW, 1, 0, y, v->cw * 3.5, v->ch);
+        }
         else if (pos % 4 == 0 && inside)
             palette_fill(cr, C_BEAT, 1, v->cw * 3.5, y, w, v->ch);
         if (e->playing && pos == e->play_pos)
@@ -70,8 +72,8 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             palette_fill(cr, C_BLOCK, 0.30, 0, y, w, v->ch);
         char text[400], c[4][64];
         for (int t = 0; t < 4; t++) cell_markup(s->songlist[pos][t], inside, c[t], sizeof c[t]);
-        g_snprintf(text, sizeof text, "<span foreground='%s'>%02X</span><span foreground='%s'>%s</span> %s %s %s %s",
-                   pos == e->songpos ? "#FFFFFF" : inside ? F_TEXT : F_DIM, pos, F_VOL, pos == s->repeat ? "&gt;" : " ",
+        g_snprintf(text, sizeof text, "<span foreground='%s' weight='%s'>%02X</span><span foreground='%s'>%s</span> %s %s %s %s",
+                   pos == e->songpos ? "#FFFFFF" : inside ? F_TEXT : F_DIM, pos == e->songpos ? "bold" : "normal", pos, F_VOL, pos == s->repeat ? "&gt;" : " ",
                    c[0], c[1], c[2], c[3]);
         pango_layout_set_markup(lay, text, -1);
         cairo_move_to(cr, v->cw * 0.5, y);
