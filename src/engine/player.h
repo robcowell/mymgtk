@@ -29,6 +29,7 @@ void player_sync(const MymSong *s);                    /* the live settings into
 bool player_update(const MymSong *s);
 bool player_position(int *songpos, int *row);          /* true while playing */
 bool player_loaded(void);
+uint32_t player_rate(void);                            /* the output rate */
 void player_render(float *out, int frames);            /* stereo, interleaved */
 const char *player_error(void);
 /* the play clock (Normal's Time): seconds of emulated time since PLAY, held at STOP; Disk Op. saves it as the

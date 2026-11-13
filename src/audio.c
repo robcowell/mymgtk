@@ -34,6 +34,11 @@ uint32_t audio_open(const char **err)
     return (uint32_t)have.freq;
 }
 
+void audio_pause(int paused)
+{
+    if (dev) SDL_PauseAudioDevice(dev, paused);
+}
+
 void audio_close(void)
 {
     if (dev) SDL_CloseAudioDevice(dev);

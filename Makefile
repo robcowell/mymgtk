@@ -5,7 +5,7 @@ GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
 ENGINE := src/model.o src/format.o src/ice.o src/edit.o
-UI := src/main.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
+UI := src/main.o src/export.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
 DATA := src/replay_data.o src/replay_bin.o
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
 SDL_LIBS := $(shell pkg-config --libs sdl2)

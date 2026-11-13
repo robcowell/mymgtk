@@ -268,6 +268,15 @@ void inst_panel_focus_seq(void)
     gtk_widget_queue_draw(seqlist);
 }
 
+/* Ctrl+L / P / U / V: the sequence's length, its repeat, the sequence number, the instrument's volume
+ * sequence (keys.md 6.5; V does nothing without an instrument) */
+void inst_panel_focus_field(char which)
+{
+    GtkWidget *w = which == 'L' ? seqlen : which == 'P' ? seqrep : which == 'U' ? seqnum : seqf[SEQ_VOL];
+    if (which == 'V' && !E->song->state[ST_CURINST]) return;
+    gtk_widget_grab_focus(w);
+}
+
 static void seq_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
     (void)g; (void)n; (void)x; (void)data;

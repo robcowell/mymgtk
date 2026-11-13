@@ -7,5 +7,6 @@
 /* opens the default output (float stereo); returns its rate, or 0 with *err set */
 uint32_t audio_open(const char **err);
 void audio_close(void);
+void audio_pause(int paused);       /* (while a WAV export uses the machine) */
 
 #endif

@@ -660,7 +660,7 @@ static void describe_cursor(Editor *e)
 }
 
 /* the keypad (7.1) and Ctrl/Shift + Up/Down (7.2): instruments, and in the DMA track its sample */
-static gboolean keypad(Editor *e, int sc)
+static gboolean keypad(Editor *e, int sc, gboolean ctrl)
 {
     MymSong *s = e->song;
     int inst = s->state[ST_CURINST], bank = s->state[ST_INSTBANK] & 3;
@@ -673,8 +673,9 @@ static gboolean keypad(Editor *e, int sc)
             return TRUE;
         }
     switch (sc) {
-    case 0x62: s->state[ST_INSTBANK] = 2; inst_panel_refresh(e); return TRUE;   /* / */
-    case 0x37: s->state[ST_INSTBANK] = 3; inst_panel_refresh(e); return TRUE;   /* * */
+    /* / and *: banks 3 and 4; with Ctrl, banks 1 and 2 (the ST's ( and ), which a PC's keypad hasn't got) */
+    case 0x62: s->state[ST_INSTBANK] = ctrl ? 0 : 2; inst_panel_refresh(e); return TRUE;
+    case 0x37: s->state[ST_INSTBANK] = ctrl ? 1 : 3; inst_panel_refresh(e); return TRUE;
     case 0x60: s->state[ST_INSTBANK] = (uint8_t)((bank + 1) & 3); inst_panel_refresh(e); return TRUE;   /* Enter */
     case 0x52: if (!in_dma(e)) ed_select_instrument(e, 0); return TRUE;      /* 0 */
     case 0x4A: case 0x4E: {                                                     /* - + */
@@ -707,7 +708,7 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
     gboolean ctrl = (mods & GDK_CONTROL_MASK) != 0, alt = (mods & GDK_ALT_MASK) != 0;
     gboolean shift = (mods & GDK_SHIFT_MASK) != 0;
     int sc = scancode(code);
-    if (keypad(e, sc)) goto done;
+    if (keypad(e, sc, ctrl)) goto done;
     switch (kv) {
     case GDK_KEY_Up: case GDK_KEY_Down: {
         int d = kv == GDK_KEY_Down ? 1 : -1;

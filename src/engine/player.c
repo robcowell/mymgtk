@@ -227,6 +227,8 @@ bool player_position(int *songpos, int *row)
 
 bool player_loaded(void) { return loaded; }
 
+uint32_t player_rate(void) { return rate; }
+
 void player_poke(int off, uint8_t v)
 {
     pthread_mutex_lock(&lock);

@@ -22,6 +22,7 @@ typedef struct Editor {
     int track, col, row;            /* the pattern cursor */
     int blk_mask, blk_first, blk_last;      /* the block (keys.md 4.4): tracks A B C DMA1 DMA2 as bits 0-4, rows */
     gboolean marking;                       /* Alt held since the block was started */
+    int song_first, song_count;             /* the song editor's marked positions */
     int songpos;                    /* the song editor's cursor */
     int songtrack;
     gboolean ice, timed;            /* Disk Op.'s ICE and Time boxes */
@@ -77,12 +78,14 @@ GtkWidget *inst_selector_new(Editor *e);    /* (its top: names and banks) */
 int inst_panel_sample(void);                /* the DIGIDRUMS sample slot (0..7) */
 void inst_panel_set_sample(int i);
 void inst_panel_focus_seq(void);            /* the sequence editor takes the keys */
+void inst_panel_focus_field(char which);    /* 'L' length, 'P' repeat, 'U' sequence number, 'V' volume seq. */
 void ed_refresh_panels(Editor *e);
 /* playback: the replayer in the emulated ST (engine/player.h) */
 void ed_play(Editor *e, gboolean from_top, gboolean pattern);
 void ed_stop(Editor *e);
 void ed_jam(Editor *e, int note, int track, gboolean second, int inst);   /* a note as you type it */
-void ed_jam_release(Editor *e, int track, gboolean second);              /* its key let go */
+void ed_jam_release(Editor *e, int track, gboolean second);
+void ed_export_wav(Editor *e);      /* export.c: the song once through, as a WAV */              /* its key let go */
 void ed_play_at(Editor *e, gboolean from_top, gboolean pattern, int row);
 void seq_panel_refresh(Editor *e);
 GtkWidget *panels_new(Editor *e);           /* the panel area and the buttons */

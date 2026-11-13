@@ -27,6 +27,10 @@ so an edited instrument is heard from then; sequences change at once. What the r
 mode and volume levels, the timers) waits for the next PLAY. The unpacked song plays the same YM writes as the
 packed .MYS (`tests/test_player`); only the cycles a row takes to read differ, as they do in maxYMiser.
 
+**Export WAV** (the header bar) renders the song once through, to where it loops back, as a 16-bit stereo WAV at
+the output's rate (`src/export.c`). It uses the same emulated machine, so playback stops and the sound output
+pauses while it renders, about 90 times faster than real time.
+
 ## The emulated machine (`src/engine/`, no GTK)
 
 - `st.c`: Musashi's 68000 (github.com/kstenerud/Musashi, built from its clone; `MUSASHI=` in the Makefile) at

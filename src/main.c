@@ -364,9 +364,11 @@ static gboolean window_key(GtkEventControllerKey *c, guint kv, guint code, GdkMo
         case 0x21: panels_disk(e, FALSE); return TRUE;           /* F: fast load (an SNDH) */
         case 0x1F: panels_disk(e, TRUE); return TRUE;            /* S: fast save */
         case 0x18: gtk_widget_grab_focus(e->songgrid); return TRUE;   /* O: the song editor */
-        case 0x26: case 0x19: case 0x16: case 0x2F: case 0x10:   /* L P U V Q: the sequence editor */
-            inst_panel_focus_seq();
-            return TRUE;
+        case 0x10: inst_panel_focus_seq(); return TRUE;          /* Q: the sequence editor */
+        case 0x26: inst_panel_focus_field('L'); return TRUE;     /* L: the sequence's length */
+        case 0x19: inst_panel_focus_field('P'); return TRUE;     /* P: its repeat */
+        case 0x16: inst_panel_focus_field('U'); return TRUE;     /* U: the sequence number */
+        case 0x2F: inst_panel_focus_field('V'); return TRUE;     /* V: the instrument's volume sequence */
         case 0x31: pattern_view_new_patterns(e, TRUE); return TRUE;   /* N: four empty patterns */
         case 0x13: gtk_widget_queue_draw(GTK_WIDGET(e->window)); return TRUE;   /* R: redraw */
         }
@@ -540,6 +542,10 @@ static void activate(GtkApplication *app, gpointer data)
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), undo);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), redo);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), examples_button(e));
+    GtkWidget *wav = gtk_button_new_with_label("Export WAV");
+    gtk_widget_set_tooltip_text(wav, "Render the song once through, as the ST plays it, to a WAV file");
+    g_signal_connect_swapped(wav, "clicked", G_CALLBACK(ed_export_wav), e);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hb), wav);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
 
     /* maxYMiser's screen: [panel area | buttons] over the channels, the instruments down the right */

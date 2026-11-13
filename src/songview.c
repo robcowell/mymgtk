@@ -45,6 +45,11 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             cairo_rectangle(cr, 0, y, w, v->ch);
             cairo_fill(cr);
         }
+        if (e->song_count && pos >= e->song_first && pos < e->song_first + e->song_count) {
+            cairo_set_source_rgba(cr, 0.95, 0.70, 0.25, 0.30);
+            cairo_rectangle(cr, 0, y, w, v->ch);
+            cairo_fill(cr);
+        }
         char text[64], c[4][3];
         g_snprintf(text, sizeof text, "%02X%c %s %s %s %s", pos, pos == s->repeat ? '>' : ' ',
                    cell_text(s->songlist[pos][0], c[0]), cell_text(s->songlist[pos][1], c[1]),
@@ -81,52 +86,123 @@ static void set_cell(Editor *e, uint8_t value)
     ed_changed(e);
 }
 
+/* maxYMiser's song editor keys (its own key loop, sub_21b2c): the cursor stays inside the song; two hex digits
+ * make a pattern number (the cursor stays on the cell); Shift+arrows step the cell's pattern; Tab and Left/Right
+ * the track; Alt+Down/Up mark positions and Alt+F3/F4/F5 cut, copy and paste them; F3/F4/F5 one entry. */
+static uint8_t entry_clip[4];
+static uint8_t range_clip[256][4];
+static int range_n;
+
+static void step_cell(Editor *e, int d)
+{
+    uint8_t *cell = &e->song->songlist[e->songpos][e->songtrack];
+    if (d < 0 ? (*cell == 0 || *cell >= MYM_REAL_PATTERNS) : *cell >= 0xEF) return;
+    set_cell(e, (uint8_t)(*cell + d));
+}
+
 static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
-    (void)ctl; (void)code;
+    (void)ctl;
     SongView *v = data;
     Editor *e = v->e;
     MymSong *s = e->song;
+    int len = s->length ? s->length : 256;
+    int tracks = s->state[ST_DMAMODE] ? 4 : 3;
+    gboolean shift = (mods & GDK_SHIFT_MASK) != 0, alt = (mods & GDK_ALT_MASK) != 0;
+    int sc = code >= 8 ? (int)code - 8 : 0;
     uint8_t *cell = &s->songlist[e->songpos][e->songtrack];
     switch (kv) {
-    case GDK_KEY_Up: v->digit = 0; ed_set_songpos(e, e->songpos - 1); break;
-    case GDK_KEY_Down: v->digit = 0; ed_set_songpos(e, e->songpos + 1); break;
-    case GDK_KEY_Left: v->digit = 0; e->songtrack = (e->songtrack + 3) % 4; break;
-    case GDK_KEY_Right: case GDK_KEY_Tab: v->digit = 0; e->songtrack = (e->songtrack + 1) % 4; break;
-    case GDK_KEY_Home: ed_set_songpos(e, 0); break;
-    case GDK_KEY_End: ed_set_songpos(e, MAX(0, (s->length ? s->length : 256) - 1)); break;
-    case GDK_KEY_BackSpace: set_cell(e, MYM_PAT_EMPTY); break;
-    case GDK_KEY_Caps_Lock: set_cell(e, MYM_PAT_NOTEOFF); break;
-    case GDK_KEY_space: set_cell(e, MYM_PAT_LOOP); break;
-    case GDK_KEY_F3: case GDK_KEY_F4: case GDK_KEY_F5: {   /* an entry: cut (to 0), copy, paste (keys.md 4.5) */
-        static uint8_t clip[4];
-        if (kv != GDK_KEY_F5) memcpy(clip, s->songlist[e->songpos], 4);
+    case GDK_KEY_Down:
+        v->digit = 0;
+        if (shift) { step_cell(e, -1); break; }
+        if (alt) {                              /* mark: from here, a position more each time */
+            if (e->songpos + 1 >= len) break;
+            if (!e->marking) { e->marking = TRUE; e->song_first = e->songpos; e->song_count = 1; }
+            e->song_count++;
+            ed_set_songpos(e, e->songpos + 1);
+            break;
+        }
+        if (e->songpos + 1 < len) ed_set_songpos(e, e->songpos + 1);
+        break;
+    case GDK_KEY_Up:
+        v->digit = 0;
+        if (shift) { step_cell(e, 1); break; }
+        if (alt && e->marking) {
+            if (e->songpos) { ed_set_songpos(e, e->songpos - 1); if (--e->song_count == 0) e->marking = FALSE; }
+            else { e->song_count = 0; e->marking = FALSE; }
+            break;
+        }
+        if (alt) e->song_count = 0;
+        if (e->songpos) ed_set_songpos(e, e->songpos - 1);
+        break;
+    case GDK_KEY_Left:
+        v->digit = 0;
+        if (shift) step_cell(e, -1);
+        else e->songtrack = (e->songtrack + tracks - 1) % tracks;
+        break;
+    case GDK_KEY_Right: case GDK_KEY_Tab:
+        v->digit = 0;
+        if (shift && kv == GDK_KEY_Right) step_cell(e, 1);
+        else e->songtrack = (e->songtrack + 1) % tracks;
+        break;
+    case GDK_KEY_ISO_Left_Tab: v->digit = 0; e->songtrack = (e->songtrack + tracks - 1) % tracks; break;
+    case GDK_KEY_Home: case GDK_KEY_Page_Up: ed_set_songpos(e, 0); break;               /* ClrHome, Help */
+    case GDK_KEY_End: case GDK_KEY_Page_Down: ed_set_songpos(e, len - 1); break;        /* Undo */
+    case GDK_KEY_BackSpace: v->digit = 0; set_cell(e, MYM_PAT_EMPTY); break;
+    case GDK_KEY_Caps_Lock: v->digit = 0; set_cell(e, MYM_PAT_NOTEOFF); break;
+    case GDK_KEY_space: v->digit = 0; if (e->songtrack < 3) set_cell(e, MYM_PAT_LOOP); break;   /* (not on DMA) */
+    case GDK_KEY_Insert:                    /* a position (a copy of this one), the rest down */
+        if (s->length == 0xFF) break;
+        ed_checkpoint(e);
+        memmove(s->songlist[e->songpos + 1], s->songlist[e->songpos], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
+        s->length++;
+        if (e->songpos < s->repeat) s->repeat++;
+        ed_changed(e);
+        break;
+    case GDK_KEY_Delete:
+        if (s->length <= 1) break;
+        ed_checkpoint(e);
+        memmove(s->songlist[e->songpos], s->songlist[e->songpos + 1], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
+        memset(s->songlist[MYM_SONGLEN - 1], 0, 4);
+        s->length--;
+        if (e->songpos >= s->length) e->songpos--;
+        if (s->repeat >= s->length) s->repeat--;
+        if (e->songpos < s->repeat) s->repeat--;
+        ed_set_songpos(e, e->songpos);
+        ed_changed(e);
+        break;
+    case GDK_KEY_F3: case GDK_KEY_F4: case GDK_KEY_F5:
+        if (alt) {                          /* the marked positions */
+            if (kv != GDK_KEY_F5) {
+                if (!e->song_count) break;
+                range_n = e->song_count;
+                memcpy(range_clip, s->songlist[e->song_first], (size_t)range_n * 4);
+                if (kv == GDK_KEY_F3) {
+                    ed_checkpoint(e);
+                    memset(s->songlist[e->song_first], 0xFF, (size_t)range_n * 4);
+                    ed_changed(e);
+                }
+            } else if (range_n) {           /* (no further than the song's end) */
+                ed_checkpoint(e);
+                for (int k = 0; k < range_n && e->songpos + k < len; k++)
+                    memcpy(s->songlist[e->songpos + k], range_clip[k], 4);
+                ed_set_songpos(e, e->songpos);
+                ed_changed(e);
+            }
+            break;
+        }
+        if (kv != GDK_KEY_F5) memcpy(entry_clip, s->songlist[e->songpos], 4);
         if (kv != GDK_KEY_F4) {
             ed_checkpoint(e);
             if (kv == GDK_KEY_F3) memset(s->songlist[e->songpos], 0, 4);
-            else memcpy(s->songlist[e->songpos], clip, 4);
+            else memcpy(s->songlist[e->songpos], entry_clip, 4);
             ed_set_songpos(e, e->songpos);
             ed_changed(e);
         }
         break;
-    }
-    case GDK_KEY_Escape: case GDK_KEY_Return: gtk_widget_grab_focus(e->pattern); break;
-    case GDK_KEY_Insert:                                   /* a position here, the rest down */
-        ed_checkpoint(e);
-        memmove(s->songlist[e->songpos + 1], s->songlist[e->songpos], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
-        if (s->length && s->length < 255) s->length++;
-        ed_changed(e);
-        break;
-    case GDK_KEY_Delete:
-        ed_checkpoint(e);
-        memmove(s->songlist[e->songpos], s->songlist[e->songpos + 1], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
-        memset(s->songlist[MYM_SONGLEN - 1], 0, 4);
-        if (s->length > 1) s->length--;
-        ed_set_songpos(e, MIN(e->songpos, s->length - 1));
-        ed_changed(e);
-        break;
+    case GDK_KEY_Escape: case GDK_KEY_Return: case GDK_KEY_KP_Enter: gtk_widget_grab_focus(e->pattern); break;
     default: {
-        if (kv == GDK_KEY_n || kv == GDK_KEY_N) {          /* the lowest unused pattern (manual 5.4, keys.md 7.4) */
+        if (sc == 0x31 && !(mods & (GDK_CONTROL_MASK | GDK_ALT_MASK))) {   /* N: the lowest unused pattern */
             int p = mym_first_unused_pattern(s);
             if (p >= 0) set_cell(e, (uint8_t)p);
             else ed_status(e, "Every pattern is in use");
@@ -136,16 +212,12 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
         int hx = c >= '0' && c <= '9' ? (int)(c - '0') : c >= 'A' && c <= 'F' ? (int)(c - 'A' + 10) : -1;
         if (hx < 0 || (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK)))
             return FALSE;
-        uint8_t now = *cell >= MYM_REAL_PATTERNS ? 0 : *cell;
-        uint8_t val = v->digit == 0 ? (uint8_t)(hx << 4 | (now & 0x0F)) : (uint8_t)((now & 0xF0) | hx);
-        if (val >= MYM_REAL_PATTERNS) {
-            ed_status(e, "Patterns go up to EF");
-            return TRUE;
-        }
-        set_cell(e, val);
+        if (v->digit == 0) {                /* the high digit (up to E), then the low one */
+            if (hx >= 0xF) return TRUE;
+            set_cell(e, (uint8_t)(hx << 4 | (*cell & 0x0F)));
+        } else
+            set_cell(e, (uint8_t)((*cell & 0xF0) | hx));
         v->digit ^= 1;
-        if (!v->digit)
-            e->songtrack = (e->songtrack + 1) % 4;
     }
     }
     ed_status(e, "Song position %02X of %02X · %s: %s", e->songpos, s->length, mym_track_name(e->songtrack),
@@ -153,6 +225,13 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
               *cell == MYM_PAT_LOOP ? "jam loop (skipped outside jam mode)" : "pattern");
     gtk_widget_queue_draw(e->songgrid);
     return TRUE;
+}
+
+static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
+{
+    (void)ctl; (void)code; (void)mods;
+    SongView *v = data;
+    if (kv == GDK_KEY_Alt_L || kv == GDK_KEY_Alt_R || kv == GDK_KEY_Meta_L) v->e->marking = FALSE;
 }
 
 static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
@@ -207,6 +286,7 @@ GtkWidget *song_view_new(Editor *e)
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), draw, v, NULL);
     GtkEventController *k = gtk_event_controller_key_new();
     g_signal_connect(k, "key-pressed", G_CALLBACK(on_key), v);
+    g_signal_connect(k, "key-released", G_CALLBACK(on_release), v);
     gtk_widget_add_controller(area, k);
     GtkGesture *click = gtk_gesture_click_new();
     g_signal_connect(click, "pressed", G_CALLBACK(on_click), v);

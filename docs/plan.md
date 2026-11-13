@@ -82,7 +82,7 @@ for sound.
 
 - The final name (not "maxYMiser": the app isn't gwEm's).
 - The editor itself (not the replayer) may not be modified or redistributed: only notes about it are in the
-  repo, and the help text is our own.
+  repo; its help text may be quoted (Rob, 2026-11-13).
 
 ## Progress
 
@@ -115,13 +115,15 @@ for sound.
   tuning, YMise; edits reaching the replayer while it plays. Guarded where maxYMiser crashes or hangs (Morph on
   neighbours or across $80, a ramp of length 1, squish with song length 0, sequences pinned by a PWM field).
   Kept from mymgtk: Ctrl+Z undo (maxYMiser: Zap/Pack), the Zap confirmation.
-- **M4 left:** the song editor's own block keys (Alt+F3-F5 there), Ctrl+L/P/U/V go to the sequence editor rather
-  than to each field, the keypad's ( ) banks (no PC keys).
+- **M4** finished 2026-11-13: the song editor's own keys (its key loop sub_21b2c: the cursor stays in the song,
+  two digits per cell without moving on, Shift+arrows step a cell's pattern, Insert/Delete keep the repeat in
+  step, Alt+Down/Up mark positions and Alt+F3/F4/F5 cut (to $FF), copy and paste them (up to the song's end)),
+  Ctrl+L/P/U/V to their fields, Ctrl + keypad / * for the ST's ( ) banks, and Export WAV (header bar: once
+  through to the loop, from the emulated ST).
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against
   Hatari (YM writes identical; sound correlation 0.89 and 0.94; 1.00 on a DMA timing test). `make test` checks
   they're what mkexamples makes and save back byte-identical. Found: a DMA note whose volume is above the song's
   DMA volume levels (state $38) is silent.
-- **M3 left for later:** edits reaching the replayer while it plays (now: at the next play); exporting WAV
-  from the UI (`tests/play_wav` renders one); "play pattern from the cursor row" (Shift+`).
+- **M3 leftovers** (live edits, WAV export, playing from the cursor row): done in M4.

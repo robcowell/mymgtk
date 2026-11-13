@@ -17,7 +17,7 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
 - The UI keeps maxYMiser's layout (pane positions, buttons, panels), in GTK4 (Rob). Compare with the original
   running in Hatari before changing where things are.
 - gwEm's replayer is public domain (`third_party/maxYMiser_replay-1.67`); `tools/build-replay.sh` assembles it
-  into `data/replay/` (committed). The editor isn't: never copy bytes or text from it (our help text is ours).
+  into `data/replay/` (committed). The editor isn't: never copy its code or data. Its help text may be quoted (Rob, 2026-11-13: `docs/re/editor-help.txt`).
 - `src/model.*`, `src/format.*` and `src/engine/` have no GTK; only the UI files include it.
 - Sound must match the ST: the YM2149 and DMA/LMC1992 code is a port of Hatari 2.4.1 (GPL-2.0-or-later,
   `third_party/hatari/`; mymgtk is GPL-3.0-or-later). Keep it a port: change it only to follow Hatari, and
