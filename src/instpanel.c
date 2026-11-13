@@ -431,6 +431,22 @@ static void seqfield_focus(GtkEventControllerFocus *c, gpointer data)
     seq_panel_refresh(E);
 }
 
+/* a double-click on a sequence number: that sequence in the SEQUENCE EDITOR, the keys going to it */
+static gboolean focus_seqlist(gpointer d) { (void)d; inst_panel_focus_seq(); return G_SOURCE_REMOVE; }
+
+static void seqfield_pressed(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)g; (void)x; (void)y;
+    if (n != 2) return;
+    uint8_t *in = cur_inst();
+    if (!in || !in[IN_SEQ + GPOINTER_TO_INT(data)]) {
+        ed_status(E, "No sequence: type a number, or N for the first unused one");
+        return;
+    }
+    seqfield_focus(NULL, data);
+    g_idle_add(focus_seqlist, NULL);           /* (after the field's own handling of the click) */
+}
+
 /* ---------------------------------------------------------------- digidrums */
 static GtkWidget *drumbtn[MYM_SAMPLES], *drumlen;
 static int drum = 1;
@@ -609,7 +625,7 @@ void inst_panel_refresh(Editor *e)
             for (int i = 0; i < len && i < 16; i++)
                 g_string_append_printf(t, "%s%X", i ? " " : "", mym_seq_word(s, q, i));
             if (len > 16) g_string_append(t, " …");
-            g_string_append(t, "\nClick: it shows in the sequence editor");
+            g_string_append(t, "\nClick: it shows in the sequence editor; double-click: edit it there");
         }
         gtk_widget_set_tooltip_text(seqf[k], t->str);
         g_string_free(t, TRUE);
@@ -716,6 +732,10 @@ GtkWidget *inst_column_new(Editor *e)
         GtkEventController *fc = gtk_event_controller_focus_new();
         g_signal_connect(fc, "enter", G_CALLBACK(seqfield_focus), GINT_TO_POINTER(k));
         gtk_widget_add_controller(seqf[k], fc);
+        GtkGesture *dc = gtk_gesture_click_new();
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(dc), GTK_PHASE_CAPTURE);
+        g_signal_connect(dc, "pressed", G_CALLBACK(seqfield_pressed), GINT_TO_POINTER(k));
+        gtk_widget_add_controller(seqf[k], GTK_EVENT_CONTROLLER(dc));
         gtk_grid_attach(GTK_GRID(grid), seqf[k], c, r + 1, 1, 1);
     }
     gtk_box_append(GTK_BOX(col), grid);

@@ -34,7 +34,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
 - **Right: the instruments.** All 32 in one list, in maxYMiser's banks of eight (the keypad's 1-8 pick in the
   current bank); click a name (or its number) to pick it, double-click it to rename it. Under it the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
-  look at the sequence, click to open it in the SEQUENCE EDITOR, N for the first unused), its parameters,
+  look at the sequence, click to show it in the SEQUENCE EDITOR, double-click to edit it there, N for the first unused), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed) and the SEQUENCE
   EDITOR.
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
