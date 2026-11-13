@@ -125,6 +125,36 @@ static void step_cell(Editor *e, int d)
     set_cell(e, (uint8_t)(*cell + d));
 }
 
+/* Insert: a position here (a copy of this one, or empty: every track the empty preset), the rest down */
+static void song_insert(Editor *e, bool empty)
+{
+    MymSong *s = e->song;
+    if (s->length == 0xFF) { ed_status(e, "The song is as long as it can be (FF positions)"); return; }
+    ed_checkpoint(e);
+    memmove(s->songlist[e->songpos + 1], s->songlist[e->songpos], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
+    if (empty) memset(s->songlist[e->songpos], MYM_PAT_EMPTY, 4);
+    s->length++;
+    if (e->songpos < s->repeat) s->repeat++;
+    ed_set_songpos(e, e->songpos);
+    ed_changed(e);
+}
+
+/* Delete: this position, the rest up */
+static void song_delete(Editor *e)
+{
+    MymSong *s = e->song;
+    if (s->length <= 1) { ed_status(e, "A song keeps at least one position"); return; }
+    ed_checkpoint(e);
+    memmove(s->songlist[e->songpos], s->songlist[e->songpos + 1], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
+    memset(s->songlist[MYM_SONGLEN - 1], 0, 4);
+    s->length--;
+    if (e->songpos >= s->length) e->songpos--;
+    if (s->repeat >= s->length) s->repeat--;
+    if (e->songpos < s->repeat) s->repeat--;
+    ed_set_songpos(e, e->songpos);
+    ed_changed(e);
+}
+
 static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
     (void)ctl;
@@ -176,26 +206,8 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
     case GDK_KEY_BackSpace: v->digit = 0; set_cell(e, MYM_PAT_EMPTY); break;
     case GDK_KEY_Caps_Lock: v->digit = 0; set_cell(e, MYM_PAT_NOTEOFF); break;
     case GDK_KEY_space: v->digit = 0; if (e->songtrack < 3) set_cell(e, MYM_PAT_LOOP); break;   /* (not on DMA) */
-    case GDK_KEY_Insert:                    /* a position (a copy of this one), the rest down */
-        if (s->length == 0xFF) break;
-        ed_checkpoint(e);
-        memmove(s->songlist[e->songpos + 1], s->songlist[e->songpos], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
-        s->length++;
-        if (e->songpos < s->repeat) s->repeat++;
-        ed_changed(e);
-        break;
-    case GDK_KEY_Delete:
-        if (s->length <= 1) break;
-        ed_checkpoint(e);
-        memmove(s->songlist[e->songpos], s->songlist[e->songpos + 1], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
-        memset(s->songlist[MYM_SONGLEN - 1], 0, 4);
-        s->length--;
-        if (e->songpos >= s->length) e->songpos--;
-        if (s->repeat >= s->length) s->repeat--;
-        if (e->songpos < s->repeat) s->repeat--;
-        ed_set_songpos(e, e->songpos);
-        ed_changed(e);
-        break;
+    case GDK_KEY_Insert: song_insert(e, false); break;
+    case GDK_KEY_Delete: song_delete(e); break;
     case GDK_KEY_F3: case GDK_KEY_F4: case GDK_KEY_F5:
         if (alt) {                          /* the marked positions */
             if (kv != GDK_KEY_F5) {
@@ -291,7 +303,7 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
  * a preset (empty, note-off, jam loop) takes the first unused pattern for the cell. */
 static uint8_t pat_clip[MYM_ROWS][MYM_ROWBYTES];
 static bool pat_clip_full;
-static GtkWidget *pat_menu, *pat_menu_btn[3];
+static GtkWidget *pat_menu, *pat_box;
 
 static void pat_menu_do(GtkButton *b, gpointer d)
 {
@@ -300,6 +312,11 @@ static void pat_menu_do(GtkButton *b, gpointer d)
     MymSong *s = e->song;
     int what = GPOINTER_TO_INT(d);
     gtk_popover_popdown(GTK_POPOVER(pat_menu));
+    if (what >= 10) {                           /* the position: 10 insert a copy, 11 insert empty, 12 delete */
+        if (what == 12) song_delete(e);
+        else song_insert(e, what == 11);
+        return;
+    }
     uint8_t *cell = &s->songlist[e->songpos][e->songtrack];
     int p = *cell;
     if (what == 0) {
@@ -323,6 +340,15 @@ static void pat_menu_do(GtkButton *b, gpointer d)
     ed_status(e, what == 1 ? "Pattern %02X pasted (Undo takes it back)" : "Pattern %02X cleared (Undo brings it back)", p);
 }
 
+static void pat_item(const char *label, int what, bool on)
+{
+    GtkWidget *b = gtk_button_new_with_label(label);
+    gtk_widget_add_css_class(b, "flat");
+    gtk_widget_set_sensitive(b, on);
+    g_signal_connect(b, "clicked", G_CALLBACK(pat_menu_do), GINT_TO_POINTER(what));
+    gtk_box_append(GTK_BOX(pat_box), b);
+}
+
 static void on_menu(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
     (void)n;
@@ -332,40 +358,43 @@ static void on_menu(GtkGestureClick *g, int n, double x, double y, gpointer data
     if (y < v->ch) return;
     int top = MAX(0, e->songpos - (h / v->ch) / 2);
     int pos = top + (int)((y - v->ch) / v->ch);
-    int col = (int)((x / v->cw - 4.5) / 3);
-    if (col < 0 || col >= 4 || pos < 0 || pos >= MYM_SONGLEN) return;
+    double cx = (x / v->cw - 4.5) / 3;
+    int col = cx < 0 ? -1 : (int)cx;            /* (-1: the position number) */
+    if (col >= 4 || pos < 0 || pos >= MYM_SONGLEN) return;
+    bool on_cell = col >= 0;
     gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
     gtk_widget_grab_focus(e->songgrid);
-    e->songtrack = col;
+    if (on_cell) e->songtrack = col;
     v->digit = 0;
     ed_set_songpos(e, pos);
     if (!pat_menu) {
         pat_menu = gtk_popover_new();
         gtk_popover_set_has_arrow(GTK_POPOVER(pat_menu), FALSE);
-        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        for (int i = 0; i < 3; i++) {
-            pat_menu_btn[i] = gtk_button_new_with_label("");
-            gtk_widget_add_css_class(pat_menu_btn[i], "flat");
-            g_signal_connect(pat_menu_btn[i], "clicked", G_CALLBACK(pat_menu_do), GINT_TO_POINTER(i));
-            gtk_box_append(GTK_BOX(box), pat_menu_btn[i]);
-        }
-        gtk_popover_set_child(GTK_POPOVER(pat_menu), box);
+        pat_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_popover_set_child(GTK_POPOVER(pat_menu), pat_box);
         gtk_widget_set_parent(pat_menu, e->songgrid);
         g_object_set_data(G_OBJECT(pat_menu), "editor", e);
     }
-    int p = e->song->songlist[pos][col];
-    bool real = p < MYM_REAL_PATTERNS;
-    char t[40];
-    g_snprintf(t, sizeof t, real ? "Copy pattern %02X" : "Copy (a preset)", p);
-    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[0]), t);
-    if (real) g_snprintf(t, sizeof t, "Paste over pattern %02X", p);
-    else g_strlcpy(t, "Paste as a new pattern", sizeof t);
-    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[1]), t);
-    g_snprintf(t, sizeof t, real ? "Clear pattern %02X" : "Clear (a preset)", p);
-    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[2]), t);
-    gtk_widget_set_sensitive(pat_menu_btn[0], real);
-    gtk_widget_set_sensitive(pat_menu_btn[1], pat_clip_full);
-    gtk_widget_set_sensitive(pat_menu_btn[2], real);
+    GtkWidget *c;
+    while ((c = gtk_widget_get_first_child(pat_box))) gtk_box_remove(GTK_BOX(pat_box), c);
+    char t[48];
+    if (on_cell) {
+        int p = e->song->songlist[pos][col];
+        bool real = p < MYM_REAL_PATTERNS;
+        g_snprintf(t, sizeof t, real ? "Copy pattern %02X" : "Copy (a preset)", p);
+        pat_item(t, 0, real);
+        if (real) g_snprintf(t, sizeof t, "Paste over pattern %02X", p);
+        else g_strlcpy(t, "Paste as a new pattern", sizeof t);
+        pat_item(t, 1, pat_clip_full);
+        g_snprintf(t, sizeof t, real ? "Clear pattern %02X" : "Clear (a preset)", p);
+        pat_item(t, 2, real);
+        gtk_box_append(GTK_BOX(pat_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    }
+    g_snprintf(t, sizeof t, "Insert a copy of position %02X", pos);
+    pat_item(t, 10, e->song->length < 0xFF);
+    pat_item("Insert an empty position", 11, e->song->length < 0xFF);
+    g_snprintf(t, sizeof t, "Delete position %02X", pos);
+    pat_item(t, 12, e->song->length > 1 && pos < e->song->length);
     gtk_popover_set_pointing_to(GTK_POPOVER(pat_menu), &(GdkRectangle){(int)x, (int)y, 1, 1});
     gtk_popover_popup(GTK_POPOVER(pat_menu));
 }
