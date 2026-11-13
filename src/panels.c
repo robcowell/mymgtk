@@ -234,10 +234,6 @@ static GtkWidget *normal_panel(void)
     GtkWidget *b = vbox(4);
     GtkWidget *top = hbox(10);
     GtkWidget *left = vbox(2);
-    GtkWidget *heads = gtk_label_new("     1  2  3  D");
-    gtk_widget_add_css_class(heads, "monospace");
-    gtk_label_set_xalign(GTK_LABEL(heads), 0);
-    gtk_box_append(GTK_BOX(left), heads);
     GtkWidget *row = hbox(4);
     GtkWidget *grid = song_view_new(E);
     GtkWidget *fr = gtk_frame_new(NULL);

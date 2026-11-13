@@ -34,11 +34,23 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     MymSong *s = e->song;
     PangoLayout *lay = gtk_widget_create_pango_layout(GTK_WIDGET(area), NULL);
     pango_layout_set_font_description(lay, v->font);
-    int visible = h / v->ch;
-    int top = MAX(0, e->songpos - visible / 2);
     int len = s->length ? s->length : 256;
     palette_fill(cr, C_BG, 1, 0, 0, w, h);
     palette_fill(cr, C_GUTTER, 1, 0, 0, v->cw * 3.5, h);
+    /* the header: each track's name over its column (fixed; the positions scroll under it) */
+    palette_fill(cr, C_HEAD, 1, 0, 0, w, v->ch);
+    static const char *NAMES[4] = {"1", "2", "3", "D"};
+    for (int t = 0; t < 4; t++) {
+        char lab[80];
+        g_snprintf(lab, sizeof lab, "<span foreground='%s' weight='bold'>%s</span>", F_TEXT, NAMES[t]);
+        pango_layout_set_markup(lay, lab, -1);
+        cairo_move_to(cr, v->cw * (0.5 + 4 + 3 * t + 0.5), 0);
+        pango_cairo_show_layout(cr, lay);
+    }
+    cairo_translate(cr, 0, v->ch);
+    h -= v->ch;
+    int visible = h / v->ch;
+    int top = MAX(0, e->songpos - visible / 2);
     for (int i = 0; i < visible + 1; i++) {
         int pos = top + i;
         if (pos >= MYM_SONGLEN)
@@ -248,9 +260,10 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     SongView *v = data;
     Editor *e = v->e;
     gtk_widget_grab_focus(e->songgrid);
-    int h = gtk_widget_get_height(e->songgrid);
+    int h = gtk_widget_get_height(e->songgrid) - v->ch;     /* (under the header line) */
+    if (y < v->ch) return;
     int top = MAX(0, e->songpos - (h / v->ch) / 2);
-    int pos = top + (int)(y / v->ch);
+    int pos = top + (int)((y - v->ch) / v->ch);
     int col = (int)((x / v->cw - 4.5) / 3);
     if (col >= 0 && col < 4)
         e->songtrack = col;
@@ -287,7 +300,7 @@ GtkWidget *song_view_new(Editor *e)
     g_object_unref(lay);
     g_object_set_data_full(G_OBJECT(area), "view", v, sv_free);
     gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), v->cw * 17);
-    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), v->ch * 10);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), v->ch * 11);
     gtk_widget_set_vexpand(area, TRUE);
     gtk_widget_set_focusable(area, TRUE);
     gtk_widget_set_focus_on_click(area, TRUE);
