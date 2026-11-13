@@ -4,7 +4,9 @@ CFLAGS += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_GNU_SOURCE
 GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
-ENGINE := src/model.o src/format.o src/ice.o src/edit.o
+ENGINE := src/model.o src/format.o src/ice.o src/edit.o src/arrange.o src/roll.o
+# needs the player (SOUND): offline rendering
+RENDER := src/render.o
 ALSA_CFLAGS := $(shell pkg-config --cflags alsa)
 ALSA_LIBS := $(shell pkg-config --libs alsa)
 UI := src/main.o src/export.o src/midiui.o src/mididev.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
@@ -24,11 +26,11 @@ SOUND := src/engine/st.o src/engine/player.o $(CHIPS) $(MUSASHI_OBJS)
 
 all: mymgtk
 
-mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) src/midi.o
+mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 
 # the engine has no GTK
-$(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h
+$(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h src/arrange.h src/roll.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # gwEm's replayer, assembled from third_party/ by tools/build-replay.sh (the .bin files are committed)
@@ -43,6 +45,9 @@ $(DATA): %.o: %.c
 
 $(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h src/midi.h src/palette.h
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) $(ALSA_CFLAGS) -Isrc -c -o $@ $<
+
+src/render.o: src/render.c src/render.h src/engine/player.h src/model.h
+	$(CC) $(CFLAGS) -Isrc -c -o $@ $<
 
 src/engine/player.o: src/engine/player.c src/engine/player.h src/engine/st.h src/format.h src/model.h
 	$(CC) $(CFLAGS) -Isrc -c -o $@ $<
@@ -91,6 +96,12 @@ tests/play_wav: tests/play_wav.c src/engine/st.o $(CHIPS) $(MUSASHI_OBJS)
 tests/test_player: tests/test_player.c $(SOUND) $(ENGINE) src/replay_bin.o
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
 
+tests/test_arrange: tests/test_arrange.c $(ENGINE)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+tests/test_render: tests/test_render.c $(RENDER) $(SOUND) $(ENGINE) src/replay_bin.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
+
 tests/test_reserved: tests/test_reserved.c $(SOUND) $(ENGINE) src/replay_bin.o
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
 
@@ -99,12 +110,14 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_reserved tests/test_examples tools/mkexamples
+test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/test_examples tools/mkexamples
 	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
 	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
 	tests/test_examples examples
 	tests/test_player
 	tests/test_reserved examples/*.SND
+	tests/test_arrange examples/*.SND $(MYMGTK_ORIG)
+	tests/test_render
 	tests/test_ym
 	tests/test_mfp
 	tests/test_dma
@@ -114,7 +127,7 @@ test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
 
 .PHONY: all clean test
 

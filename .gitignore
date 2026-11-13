@@ -26,3 +26,5 @@ flatpak-repo/
 mymgtk.flatpak
 listen/
 tests/test_reserved
+tests/test_arrange
+tests/test_render
