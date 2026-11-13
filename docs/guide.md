@@ -32,7 +32,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
   - **Disk:** load and save SNDH, .MYS songs, .MYV voice sets, .MYI instruments.
   - **Help** (every key) and **About** (title and artist).
 - **Right: the instruments.** All 32 in one list, in maxYMiser's banks of eight (the keypad's 1-8 pick in the
-  current bank); double-click a name to rename it. Under it the instrument editor (the de-tune matrix: which of
+  current bank); click a name (or its number) to pick it, double-click it to rename it. Under it the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
   look at the sequence, click to open it in the SEQUENCE EDITOR, N for the first unused), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed) and the SEQUENCE
@@ -40,7 +40,8 @@ It started from maxYMiser's screen and has been modernised where that helps:
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
   each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours, and the
-  channel and field the cursor is in are lit. Under the channels, a line says what the field under the cursor
+  channel and field the cursor is in are lit. Click a channel's name to mute it (its header turns red) and again
+  to hear it; the DMA track's mutes both its channels (Shift+R and Shift+T mute them one at a time). Under the channels, a line says what the field under the cursor
   holds, in words. **Ctrl+= / Ctrl+- / Ctrl+0** (or Ctrl+scroll) make their text bigger, smaller or as it was.
 
 ## Getting started

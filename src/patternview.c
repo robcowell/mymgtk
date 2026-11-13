@@ -31,6 +31,8 @@ static const int DW[DC_COUNT] = {3, 1, 1, 3, 1, 1};
 int track_columns(int t) { return t < MYM_YM_TRACKS ? YC_COUNT : DC_COUNT; }
 int column_x(int t, int c) { return t < MYM_YM_TRACKS ? YX[c] : DX[c]; }
 int column_w(int t, int c) { return t < MYM_YM_TRACKS ? YW[c] : DW[c]; }
+static void toggle_mutes(Editor *e, uint8_t mask);
+
 int track_chars(int t) { return t < MYM_YM_TRACKS ? 16 : 15; }
 
 static int track_x(int t)
@@ -875,12 +877,7 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
         if (shift) {                            /* Shift + letters: mutes, N, S (2.6) */
             static const int SC[5] = {SC_Q, SC_W, SC_E, SC_R, SC_T};
             for (int i = 0; i < 5; i++)
-                if (sc == SC[i]) {
-                    s->state[ST_MUTES] ^= (uint8_t)(1 << i);
-                    if (e->sound) player_sync(s);
-                    ed_refresh_controls(e);
-                    goto done;
-                }
+                if (sc == SC[i]) { toggle_mutes(e, (uint8_t)(1 << i)); goto done; }
             if (sc == SC_N) { new_patterns(e, FALSE); break; }
             if (sc == SC_S) {
                 s->state[ST_SCROLL] = s->state[ST_SCROLL] ? 0 : 0xFF;
@@ -904,6 +901,17 @@ done:
     return TRUE;
 }
 
+/* a channel muted or heard again (mask: bits 0-2 the YM channels, 3-4 the DMA's two) */
+static void toggle_mutes(Editor *e, uint8_t mask)
+{
+    MymSong *s = e->song;
+    if ((s->state[ST_MUTES] & mask) == mask) s->state[ST_MUTES] &= (uint8_t)~mask;
+    else s->state[ST_MUTES] |= mask;
+    if (e->sound) player_sync(s);
+    ed_refresh_controls(e);
+    gtk_widget_queue_draw(e->pattern);
+}
+
 /* a note key let go: the note it auditioned stops (2.1) */
 static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
@@ -924,10 +932,16 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     gtk_widget_grab_focus(e->pattern);
     int h = gtk_widget_get_height(e->pattern) - HEAD * v->ch;
     int visible = h / v->ch;
+    int cx = (int)(x / v->cw);
+    if (y < v->ch) {                            /* a channel's name: mute it, or hear it again */
+        for (int t = 0; t < ed_shown_tracks(e); t++)
+            if (x >= track_x(t) * v->cw - GAP / 2.0 * v->cw && x < (track_x(t) + track_chars(t) + GAP / 2.0) * v->cw)
+                toggle_mutes(e, t < 3 ? (uint8_t)(1 << t) : 0x18);
+        return;
+    }
     if (y < HEAD * v->ch)
         return;
     int row = e->row - visible / 2 + (int)((y - HEAD * v->ch) / v->ch);
-    int cx = (int)(x / v->cw);
     if (row >= 0 && row < MYM_ROWS)
         e->row = row;
     for (int t = 0; t < ed_shown_tracks(e); t++)

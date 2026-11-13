@@ -31,6 +31,13 @@ static void row_selected(GtkListBox *lb, GtkListBoxRow *row, gpointer data)
     ed_select_instrument(E, gtk_list_box_row_get_index(row) + 1);
 }
 
+/* a click on a name picks the instrument (a double-click renames it) */
+static void name_pressed(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)g; (void)n; (void)x; (void)y;
+    if (!loading) ed_select_instrument(E, GPOINTER_TO_INT(data));
+}
+
 static void rename_inst(GtkEditable *ed, gpointer data)
 {
     int n = GPOINTER_TO_INT(data);
@@ -78,7 +85,11 @@ GtkWidget *inst_selector_new(Editor *e)
         gtk_widget_set_hexpand(name_edit[i], TRUE);
         gtk_editable_set_max_width_chars(GTK_EDITABLE(name_edit[i]), IN_NAMELEN);
         g_signal_connect(name_edit[i], "changed", G_CALLBACK(rename_inst), GINT_TO_POINTER(i + 1));
-        gtk_widget_set_tooltip_text(name_edit[i], "Double-click to rename");
+        gtk_widget_set_tooltip_text(name_edit[i], "Click to pick, double-click to rename");
+        GtkGesture *pick = gtk_gesture_click_new();
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(pick), GTK_PHASE_CAPTURE);
+        g_signal_connect(pick, "pressed", G_CALLBACK(name_pressed), GINT_TO_POINTER(i + 1));
+        gtk_widget_add_controller(name_edit[i], GTK_EVENT_CONTROLLER(pick));
         gtk_box_append(GTK_BOX(row), name_edit[i]);
         gtk_list_box_append(GTK_LIST_BOX(names), row);
         name_row[i] = GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(names), i));
