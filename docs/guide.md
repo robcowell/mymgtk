@@ -52,7 +52,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
 3. In the instrument and volume columns type hex digits; in an effect column a letter or digit, then its value
    (Help → FX lists the effects).
 4. **Song** shows the song list: each position names a pattern for each track (BackSpace an empty one, Caps
-   Lock a note-off, N the first unused pattern).
+   Lock a note-off, N the first unused pattern). Double-click a pattern number to edit that pattern in the channels.
 5. Save with **Disk Op. → SNDH** (or Ctrl+S): the file any SNDH player plays, and maxYMiser and mymgtk open.
 
 The **Help** panel lists every key. maxYMiser's are taken by their place on the keyboard, so they sit where they

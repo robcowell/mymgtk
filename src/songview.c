@@ -261,7 +261,7 @@ static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
 
 static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
-    (void)g; (void)n;
+    (void)g;
     SongView *v = data;
     Editor *e = v->e;
     gtk_widget_grab_focus(e->songgrid);
@@ -275,6 +275,16 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     v->digit = 0;
     if (pos >= 0 && pos < MYM_SONGLEN)
         ed_set_songpos(e, pos);
+    if (n == 2 && col >= 0 && col < 4 && pos >= 0 && pos < MYM_SONGLEN) {
+        /* a double-click: that pattern in the channels, the cursor on its track */
+        if (col < ed_shown_tracks(e) && e->track != col) {
+            e->track = col;
+            e->col = 0;
+        }
+        gtk_widget_grab_focus(e->pattern);
+        pattern_view_describe(e);
+        gtk_widget_queue_draw(e->pattern);
+    }
 }
 
 static gboolean on_scroll(GtkEventControllerScroll *c, double dx, double dy, gpointer data)
