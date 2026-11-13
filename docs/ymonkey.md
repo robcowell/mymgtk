@@ -32,6 +32,9 @@ song in mymgtk when you want more control.
   - Right-click a position number for: insert, repeat or copy the position, move it, delete it, and "Repeat
     the Song from Here" (the triangle on the ruler).
   - Click a lane's name to mute it.
+  - **STe drums** follows the song: it's on when the song plays its fourth (DMA) column, which a song saved
+    for a plain ST doesn't. Turning it on for such a song starts the lane empty: maxYMiser fills an unused
+    column with pattern 0, a voice's pattern, which would otherwise play as drums.
   - Above the lanes: the **Speed** (ticks a row, with the BPM at four rows a beat), the **Rate** (how often the
     player runs: 50 Hz is usual), and zoom (or Ctrl+scroll).
   - A linked clip shows ⧉ and how many times its pattern plays. Editing its notes changes every copy.

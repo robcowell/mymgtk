@@ -612,10 +612,28 @@ static void on_ste(GObject *o, GParamSpec *p, gpointer d)
     if (on == ym_ste()) return;
     ym_begin();
     ym_song->state[ST_DMAMODE] = on ? 1 : 0;
-    if (on) starter_ste_kit(ym_song);          /* (a kit in the empty sample slots) */
+    int cleared = 0;
+    if (on) {
+        starter_ste_kit(ym_song);              /* (a kit in the empty sample slots) */
+        /* a plain-ST song's DMA column was never played, and often holds a YM pattern (maxYMiser fills unused
+         * columns with pattern 0): the drums lane starts empty rather than play it as samples. Drum clips of
+         * its own (patterns no voice plays) are kept. */
+        bool ym[256] = { 0 };
+        int n = arr_length(ym_song);
+        for (int i = 0; i < n; i++)
+            for (int t = 0; t < MYM_YM_TRACKS; t++) ym[ym_song->songlist[i][t]] = true;
+        for (int i = 0; i < n; i++) {
+            int p = ym_song->songlist[i][3];
+            if (p < MYM_REAL_PATTERNS && ym[p]) { ym_song->songlist[i][3] = MYM_PAT_EMPTY; cleared++; }
+        }
+    }
     ym_edited();
-    ym_status(on ? "The STe drums lane plays samples through the STe's DMA sound: the song now needs an STe."
-                 : "Plain ST: the drums lane is hidden (its clips are kept).");
+    if (cleared)
+        ym_status("The STe drums lane plays samples through the STe's DMA sound: the song now needs an STe. "
+                  "Its fourth column held voice patterns, never played on a plain ST, so the lane starts empty.");
+    else
+        ym_status(on ? "The STe drums lane plays samples through the STe's DMA sound: the song now needs an STe."
+                     : "Plain ST: the drums lane is hidden (its clips are kept).");
 }
 
 GtkWidget *arrange_view_new(void)
