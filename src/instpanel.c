@@ -154,13 +154,15 @@ static void seq_draw(GtkDrawingArea *a, cairo_t *cr, int w, int h, gpointer data
         if (step >= MYM_SEQSTEPS)
             break;
         int y = i * ch;
-        if (step == seqrow)                      /* the step: the cursor bar */
-            palette_fill(cr, C_CURSOR_ROW, focus ? 0.85 : 0.45, 0, y, w, ch);
+        if (step == seqrow) {                    /* the step: the cursor bar, its number lit */
+            palette_fill(cr, C_CURSOR_ROW, focus ? 0.85 : 0.55, 0, y, w, ch);
+            palette_fill(cr, C_CURSOR_ROW, 1, 0, y, cw * 3 + 4, ch);
+        }
         else if (step == rep && step < len)
             palette_fill(cr, C_BEAT, 1, cw * 3 + 4, y, w, ch);
         char t[200];
-        g_snprintf(t, sizeof t, "<span foreground='%s'>%02X</span><span foreground='%s'>%s</span><span foreground='%s'>%04X</span>",
-                   step == seqrow ? "#FFFFFF" : step < len ? F_TEXT : F_DIM, step, F_VOL, step == rep ? "&gt;" : " ",
+        g_snprintf(t, sizeof t, "<span foreground='%s' weight='%s'>%02X</span><span foreground='%s'>%s</span><span foreground='%s'>%04X</span>",
+                   step == seqrow ? "#FFFFFF" : step < len ? F_TEXT : F_DIM, step == seqrow ? "bold" : "normal", step, F_VOL, step == rep ? "&gt;" : " ",
                    step < len ? F_FXV : F_DIM, mym_seq_word(s, sq, step));
         pango_layout_set_markup(lay, t, -1);
         cairo_move_to(cr, 4, y);
