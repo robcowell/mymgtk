@@ -4,8 +4,9 @@ A modern Linux editor for maxYMiser music (Atari ST YM2149 and STe DMA), with th
 FM v1.67, loading and saving its files exactly. **How to use it: `docs/guide.md`.** The plan and what's done:
 `docs/plan.md`.
 
-It keeps maxYMiser's screen layout: the panels and buttons at the top left, the instruments down the right,
-the channels below. It has the pattern editor (three YM tracks, and the STe DMA track when it's on;
+Its screen started from maxYMiser's layout (the panels at the top left, the instruments down the right, the
+channels below) and is modernised where that helps: the panels are tabs, the transport is in the header bar, all
+32 instruments are in one list, a line describes the field under the cursor, and the channels zoom. It has the pattern editor (three YM tracks, and the STe DMA track when it's on;
 FastTracker 2 keys), the song editor with its preset patterns, the instrument banks and editor (de-tune matrix,
 sequences, parameters, digidrums), the sequence editor, transpose, remap, expand/shrink, zap, undo; loading and
 saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (ICE-packed files load), and
