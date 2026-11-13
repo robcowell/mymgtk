@@ -24,10 +24,18 @@ MUSASHI_CFLAGS := -I$(MUSASHI) -I$(MBUILD) -Isrc/engine -DMUSASHI_CNF='"m68kconf
 MUSASHI_OBJS := $(MBUILD)/m68kcpu.o $(MBUILD)/m68kops.o $(MBUILD)/m68kdasm.o $(MBUILD)/softfloat.o
 SOUND := src/engine/st.o src/engine/player.o $(CHIPS) $(MUSASHI_OBJS)
 
-all: mymgtk
+all: mymgtk ymonkey
 
 mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
+
+# ymonkey (docs/ymonkey.md): a beginner's front end on the same engine
+YMUI := src/ymui.o src/ymarrange.o src/ymstub.o
+ymonkey: $(ENGINE) $(YMUI) src/widgets.o src/audio.o $(DATA) $(SOUND) $(RENDER) src/midi.o
+	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
+
+$(YMUI): %.o: %.c src/ym.h src/model.h src/format.h src/arrange.h src/roll.h src/widgets.h src/audio.h src/engine/player.h src/midi.h src/render.h
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) $(ALSA_CFLAGS) -Isrc -c -o $@ $<
 
 # the engine has no GTK
 $(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h src/arrange.h src/roll.h
@@ -127,7 +135,7 @@ test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk ymonkey src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
 
 .PHONY: all clean test
 
@@ -146,7 +154,7 @@ tests/test_examples: tests/test_examples.c $(ENGINE) src/replay_data.o
 # install (PREFIX, DESTDIR): the program, its examples (found in $XDG_DATA_DIRS/mymgtk/examples), the desktop entry,
 # icon and AppStream metainfo
 PREFIX ?= /usr/local
-install: mymgtk
+install: mymgtk ymonkey
 	install -Dm755 mymgtk $(DESTDIR)$(PREFIX)/bin/mymgtk
 	install -d $(DESTDIR)$(PREFIX)/share/mymgtk/examples
 	install -m644 examples/*.SND examples/README.md $(DESTDIR)$(PREFIX)/share/mymgtk/examples/
