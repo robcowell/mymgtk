@@ -170,3 +170,58 @@ GtkWidget *flat_button(const char *label, const char *tip, GCallback cb, gpointe
         g_signal_connect(b, "clicked", cb, data);
     return b;
 }
+
+/* ---------------------------------------------------------------- file dialogs: the folder last used
+ * Every file dialog opens where the last one was used, kept between runs in ~/.config/mymgtk/mymgtk.ini. */
+static char *ini_path(void) { return g_build_filename(g_get_user_config_dir(), "mymgtk", "mymgtk.ini", NULL); }
+
+static char *last_folder(void)
+{
+    GKeyFile *k = g_key_file_new();
+    char *path = ini_path(), *dir = NULL;
+    if (g_key_file_load_from_file(k, path, G_KEY_FILE_KEEP_COMMENTS, NULL))
+        dir = g_key_file_get_string(k, "dialogs", "folder", NULL);
+    g_free(path);
+    g_key_file_unref(k);
+    if (dir && !g_file_test(dir, G_FILE_TEST_IS_DIR)) {
+        g_free(dir);
+        dir = NULL;
+    }
+    return dir;
+}
+
+GtkFileDialog *file_dialog_new(const char *title, const char *fallback_folder)
+{
+    GtkFileDialog *fd = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(fd, title);
+    char *dir = last_folder();
+    const char *use = dir ? dir : fallback_folder;
+    if (use) {
+        GFile *f = g_file_new_for_path(use);
+        gtk_file_dialog_set_initial_folder(fd, f);
+        g_object_unref(f);
+    }
+    g_free(dir);
+    return fd;
+}
+
+void file_dialog_used(GFile *file)
+{
+    GFile *parent = file ? g_file_get_parent(file) : NULL;
+    char *dir = parent ? g_file_get_path(parent) : NULL;
+    if (dir) {
+        GKeyFile *k = g_key_file_new();
+        char *path = ini_path();
+        g_key_file_load_from_file(k, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+        g_key_file_set_string(k, "dialogs", "folder", dir);
+        char *cfg = g_path_get_dirname(path);
+        g_mkdir_with_parents(cfg, 0755);
+        g_key_file_save_to_file(k, path, NULL);
+        g_free(cfg);
+        g_free(path);
+        g_key_file_unref(k);
+    }
+    g_free(dir);
+    if (parent)
+        g_object_unref(parent);
+}

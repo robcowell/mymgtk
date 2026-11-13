@@ -694,6 +694,7 @@ static void saved(GObject *src, GAsyncResult *res, gpointer d)
     FileKind k = GPOINTER_TO_INT(d);
     GFile *f = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(src), res, NULL);
     if (!f) return;
+    file_dialog_used(f);
     char *path = g_file_get_path(f);
     char *base = g_path_get_basename(path);
     Buf b = {0};
@@ -732,9 +733,10 @@ static void save_clicked(GtkButton *bt, gpointer d)
 {
     (void)bt;
     FileKind k = GPOINTER_TO_INT(d);
-    GtkFileDialog *fd = gtk_file_dialog_new();
     char *title = g_strdup_printf("Save the %s", KIND_NAME[k]);
-    gtk_file_dialog_set_title(fd, title);
+    char *songdir = E->path ? g_path_get_dirname(E->path) : NULL;
+    GtkFileDialog *fd = file_dialog_new(title, songdir);
+    g_free(songdir);
     char *name = NULL;
     if (E->path) {
         char *base = g_path_get_basename(E->path);
@@ -742,11 +744,6 @@ static void save_clicked(GtkButton *bt, gpointer d)
         if (dot) *dot = 0;
         name = g_strdup_printf("%s.%s", base, KIND_EXT[k]);
         g_free(base);
-        GFile *dir = g_file_new_for_path(E->path);
-        GFile *parent = g_file_get_parent(dir);
-        gtk_file_dialog_set_initial_folder(fd, parent);
-        g_object_unref(parent);
-        g_object_unref(dir);
     } else
         name = g_strdup_printf("UNTITLED.%s", KIND_EXT[k]);
     for (char *c = name; *c; c++) *c = g_ascii_toupper(*c);           /* (8.3, upper case, as on the ST) */
@@ -762,6 +759,7 @@ static void loaded(GObject *src, GAsyncResult *res, gpointer d)
     FileKind k = GPOINTER_TO_INT(d);
     GFile *f = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, NULL);
     if (!f) return;
+    file_dialog_used(f);
     char *path = g_file_get_path(f);
     char *base = g_path_get_basename(path);
     if (k == F_SNDH) {
@@ -808,9 +806,8 @@ static void load_clicked(GtkButton *bt, gpointer d)
 {
     (void)bt;
     FileKind k = GPOINTER_TO_INT(d);
-    GtkFileDialog *fd = gtk_file_dialog_new();
     char *title = g_strdup_printf("Load a %s", KIND_NAME[k]);
-    gtk_file_dialog_set_title(fd, title);
+    GtkFileDialog *fd = file_dialog_new(title, NULL);
     GtkFileFilter *flt = gtk_file_filter_new();
     gtk_file_filter_set_name(flt, KIND_NAME[k]);
     const char *pats[4][4] = {{"*.snd", "*.SND", "*.sndh", "*.SNDH"}, {"*.myv", "*.MYV", NULL, NULL},

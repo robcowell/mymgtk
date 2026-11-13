@@ -342,6 +342,7 @@ static void drum_loaded(GObject *src, GAsyncResult *res, gpointer d)
     (void)d;
     GFile *f = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, NULL);
     if (!f) return;
+    file_dialog_used(f);
     gsize n = 0;
     char *bytes = NULL;
     if (!g_file_load_contents(f, NULL, &bytes, &n, NULL, NULL)) { g_object_unref(f); return; }
@@ -366,8 +367,7 @@ static void drum_loaded(GObject *src, GAsyncResult *res, gpointer d)
 static void drum_load(GtkButton *b, gpointer d)
 {
     (void)b; (void)d;
-    GtkFileDialog *fd = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(fd, "Load a sample (8-bit signed, headerless)");
+    GtkFileDialog *fd = file_dialog_new("Load a sample (8-bit signed, headerless)", NULL);
     gtk_file_dialog_open(fd, GTK_WINDOW(E->window), NULL, drum_loaded, NULL);
     g_object_unref(fd);
 }
@@ -377,6 +377,7 @@ static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
     (void)d;
     GFile *f = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(src), res, NULL);
     if (!f) return;
+    file_dialog_used(f);
     MymSong *s = E->song;
     int i = drum - 1;
     uint32_t n = (uint32_t)(s->digiparams[i][0] << 8 | s->digiparams[i][1]);
@@ -394,8 +395,7 @@ static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
 static void drum_save(GtkButton *b, gpointer d)
 {
     (void)b; (void)d;
-    GtkFileDialog *fd = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(fd, "Save the sample");
+    GtkFileDialog *fd = file_dialog_new("Save the sample", NULL);
     gtk_file_dialog_save(fd, GTK_WINDOW(E->window), NULL, drum_saved, NULL);
     g_object_unref(fd);
 }

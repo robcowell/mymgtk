@@ -16,4 +16,9 @@ GtkWidget *small_label(const char *text);       /* a dim caption */
 GtkWidget *panel_frame(const char *title, GtkWidget *child);
 GtkWidget *flat_button(const char *label, const char *tip, GCallback cb, gpointer data);
 
+/* a file dialog that opens in the folder last used (else fallback_folder, if not NULL); file_dialog_used(f)
+ * after one returns a file remembers its folder, between runs too */
+GtkFileDialog *file_dialog_new(const char *title, const char *fallback_folder);
+void file_dialog_used(GFile *file);
+
 #endif
