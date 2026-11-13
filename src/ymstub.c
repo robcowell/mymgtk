@@ -1,9 +1,5 @@
 /* (temporary: the parts of ymonkey still to come) */
 #include "ym.h"
-GtkWidget *sound_view_new(void) { return gtk_label_new("Instruments"); }
-void sound_view_refresh(void) {}
-void sound_view_select(int inst) { (void)inst; }
-const char *sound_view_warnings(void) { return NULL; }
 void start_welcome(void) {}
 void start_with_a_beat(void) {}
 void start_learn(void) {}
