@@ -14,8 +14,9 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
   and say which a claim comes from.
 - Files must load and save byte-identically to maxYMiser's own: keep `docs/re/formats.md` and the tests in step
   with any change to `src/format.c`.
-- The UI keeps maxYMiser's layout (pane positions, buttons, panels), in GTK4 (Rob). Compare with the original
-  running in Hatari before changing where things are.
+- The UI started from maxYMiser's layout, but it isn't bound to it: modernise it wherever that makes mymgtk easier
+  to use (Rob, 2026-11-13). Files and sound stay exactly maxYMiser's; the keys stay maxYMiser's unless there's a
+  good reason (say what changed and why in the docs).
 - gwEm's replayer is public domain (`third_party/maxYMiser_replay-1.67`); `tools/build-replay.sh` assembles it
   into `data/replay/` (committed). The editor isn't: never copy its code or data. Its help text may be quoted (Rob, 2026-11-13: `docs/re/editor-help.txt`).
 - `src/model.*`, `src/format.*` and `src/engine/` have no GTK; only the UI files include it.

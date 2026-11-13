@@ -33,7 +33,10 @@ maxYMiser's layout:
   The other buttons play, stop and record.
 - **Right: the instruments.** The names in four banks, the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequences and parameters, DIGIDRUMS (the 8
-  samples), and the SEQUENCE EDITOR.
+  samples: a button each, the current one lit, empty ones dimmed), and the SEQUENCE EDITOR.
+
+The layout started from maxYMiser's and is being modernised where that makes it easier to use; the files, the
+sound and the keys stay maxYMiser's.
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
   each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours.

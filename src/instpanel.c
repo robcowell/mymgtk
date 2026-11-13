@@ -394,7 +394,7 @@ static void seqfield_focus(GtkEventControllerFocus *c, gpointer data)
 }
 
 /* ---------------------------------------------------------------- digidrums */
-static GtkWidget *drumnum, *drumlen;
+static GtkWidget *drumbtn[MYM_SAMPLES], *drumlen;
 static int drum = 1;
 
 int inst_panel_sample(void) { return drum - 1; }
@@ -405,7 +405,13 @@ void inst_panel_set_sample(int i)
     inst_panel_refresh(E);
 }
 
-static void drum_changed(GtkWidget *w, int v, gpointer d) { (void)w; (void)d; drum = v; inst_panel_refresh(E); }
+/* the sample slots: a button each, the current one lit (a modernisation of maxYMiser's single number field) */
+static void drum_picked(GtkToggleButton *b, gpointer d)
+{
+    if (loading || !gtk_toggle_button_get_active(b)) return;
+    drum = GPOINTER_TO_INT(d);
+    inst_panel_refresh(E);
+}
 
 /* Len: only the length word changes; a longer sample takes in what its buffer holds past the old end, as in
  * maxYMiser (docs/re/samples.md 9) */
@@ -585,7 +591,16 @@ void inst_panel_refresh(Editor *e)
     else
         g_snprintf(hz, sizeof hz, "off");
     gtk_label_set_text(GTK_LABEL(ratehz), hz);
-    hexfield_set(drumnum, drum);
+    for (int i = 0; i < MYM_SAMPLES; i++) {
+        uint32_t n = mym_sample_len(s, i);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(drumbtn[i]), i == drum - 1);
+        if (n) gtk_widget_remove_css_class(drumbtn[i], "sample-empty");
+        else gtk_widget_add_css_class(drumbtn[i], "sample-empty");
+        char tip[64];
+        if (n) g_snprintf(tip, sizeof tip, "Sample %d: %u bytes", i + 1, n);
+        else g_snprintf(tip, sizeof tip, "Sample %d: empty", i + 1);
+        gtk_widget_set_tooltip_text(drumbtn[i], tip);
+    }
     hexfield_set(drumlen, s->digiparams[drum - 1][0] << 8 | s->digiparams[drum - 1][1]);
     gtk_widget_set_sensitive(digi_sample, cur_inst() != NULL);
     loading = FALSE;
@@ -699,20 +714,27 @@ GtkWidget *inst_column_new(Editor *e)
     GtkWidget *dd = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(dd), 4);
     gtk_grid_set_row_spacing(GTK_GRID(dd), 4);
-    drumnum = hexfield_new(1, 1, 8, drum_changed, NULL);
-    gtk_widget_add_css_class(drumnum, "hex-current");     /* (the current sample: lit, as the current instrument) */
-    gtk_widget_set_tooltip_text(drumnum, "Sample slot 1-8");
-    gtk_grid_attach(GTK_GRID(dd), drumnum, 0, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(dd), small_label("Len"), 1, 0, 1, 1);
+    GtkWidget *slots = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(slots, "linked");
+    gtk_widget_add_css_class(slots, "sample-slots");
+    for (int i = 0; i < MYM_SAMPLES; i++) {
+        char t[2] = {(char)('1' + i), 0};
+        drumbtn[i] = gtk_toggle_button_new_with_label(t);
+        if (i) gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(drumbtn[i]), GTK_TOGGLE_BUTTON(drumbtn[0]));
+        g_signal_connect(drumbtn[i], "toggled", G_CALLBACK(drum_picked), GINT_TO_POINTER(i + 1));
+        gtk_box_append(GTK_BOX(slots), drumbtn[i]);
+    }
+    gtk_grid_attach(GTK_GRID(dd), slots, 0, 0, 3, 1);
+    gtk_grid_attach(GTK_GRID(dd), small_label("Len"), 0, 1, 1, 1);
     drumlen = hexfield_new(4, 0, MYM_SAMPLE_MAX, drumlen_changed, NULL);
     gtk_widget_set_tooltip_text(drumlen, "Its length in bytes (up to $7FFF)");
-    gtk_grid_attach(GTK_GRID(dd), drumlen, 2, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(dd), drumlen, 1, 1, 2, 1);
     GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_add_css_class(btns, "linked");
     gtk_box_append(GTK_BOX(btns), flat_button("Lod", "Load a sample: 8-bit signed, headerless", G_CALLBACK(drum_load), NULL));
     gtk_box_append(GTK_BOX(btns), flat_button("Sav", "Save the sample", G_CALLBACK(drum_save), NULL));
     gtk_box_append(GTK_BOX(btns), flat_button("Clr", "Clear the sample", G_CALLBACK(drum_clear), NULL));
-    gtk_grid_attach(GTK_GRID(dd), btns, 0, 1, 3, 1);
+    gtk_grid_attach(GTK_GRID(dd), btns, 0, 2, 3, 1);
     gtk_box_append(GTK_BOX(left), panel_frame("DIGIDRUMS", dd));
     gtk_box_append(GTK_BOX(low), left);
 

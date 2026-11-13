@@ -46,7 +46,8 @@ for sound.
 - Its own app, like SIDMonkey (not inside STudio; STudio can open it on a demo's tune later).
 - Sound: gwEm's real replayer (assembled from his source) on an embedded cycle-counted 68000 with YM2149,
   MFP timer and STe DMA emulation, so it sounds exactly like the ST, timer effects included.
-- **The UI keeps maxYMiser's layout** (pane positions, buttons, panels) in GTK4: the panel area (About, Help,
+- **The UI started from maxYMiser's layout** (Rob, 2026-11-13: a starting point, not a rule; modernise it where
+  that helps usability; files and sound stay exact): the panel area (About, Help,
   Normal, Config, Zap/Pack, Transps., Adv.Edit, Disk Op., S.E.Ext.) and the 2x7 button grid at the top left,
   the instrument selector (names + bank buttons 01-08 09-10 11-18 19-20), INST EDIT, the sequence numbers,
   parameters, DIGIDRUMS and the SEQUENCE EDITOR down the right, the channels at the bottom left. Reference
