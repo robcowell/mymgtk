@@ -496,6 +496,93 @@ static void seqfield_focus(GtkEventControllerFocus *c, gpointer data)
     seq_panel_refresh(E);
 }
 
+/* right-click a sequence number: copy, paste or clear that sequence (its steps, length and repeat). Pasting on a
+ * field with none takes the first unused sequence for it. */
+static uint8_t seq_clip[MYM_SEQBYTES];
+static bool seq_clip_full;
+static GtkWidget *seq_menu, *seq_menu_btn[3];
+static int seq_menu_kind;
+
+static void seq_menu_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    int what = GPOINTER_TO_INT(d);
+    gtk_popover_popdown(GTK_POPOVER(seq_menu));
+    uint8_t *in = cur_inst();
+    if (!in) return;
+    MymSong *s = E->song;
+    int q = in[IN_SEQ + seq_menu_kind];
+    if (what == 0) {
+        memcpy(seq_clip, s->seq[q], MYM_SEQBYTES);
+        seq_clip_full = true;
+        ed_status(E, "Sequence %02X copied", q);
+        return;
+    }
+    ed_checkpoint(E);
+    if (what == 1 && !q) {
+        q = unused_seq();
+        if (q <= 0) {
+            g_ptr_array_remove_index(E->undo, E->undo->len - 1);
+            ed_status(E, "Every sequence is in use");
+            return;
+        }
+        in[IN_SEQ + seq_menu_kind] = (uint8_t)q;
+    }
+    if (what == 1) memcpy(s->seq[q], seq_clip, MYM_SEQBYTES);
+    else {
+        memset(s->seq[q], 0, MYM_SEQBYTES);
+        s->seq[q][126] = 1;
+    }
+    ed_changed(E);
+    s->state[ST_CURSEQ] = (uint8_t)q;
+    seqrow = 0;
+    inst_panel_refresh(E);
+    seq_panel_refresh(E);
+    ed_status(E, what == 1 ? "Sequence %02X pasted (Undo takes it back)" : "Sequence %02X cleared (Undo brings it back)", q);
+}
+
+static void seqfield_menu(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)n;
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+    uint8_t *in = cur_inst();
+    if (!in) return;
+    seq_menu_kind = GPOINTER_TO_INT(data);
+    int q = in[IN_SEQ + seq_menu_kind];
+    if (!seq_menu) {
+        seq_menu = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(seq_menu), FALSE);
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        for (int i = 0; i < 3; i++) {
+            seq_menu_btn[i] = gtk_button_new_with_label("");
+            gtk_widget_add_css_class(seq_menu_btn[i], "flat");
+            g_signal_connect(seq_menu_btn[i], "clicked", G_CALLBACK(seq_menu_do), GINT_TO_POINTER(i));
+            gtk_box_append(GTK_BOX(box), seq_menu_btn[i]);
+        }
+        gtk_popover_set_child(GTK_POPOVER(seq_menu), box);
+        gtk_widget_set_parent(seq_menu, gtk_widget_get_parent(w));
+    } else if (gtk_widget_get_parent(seq_menu) != gtk_widget_get_parent(w)) {
+        gtk_widget_unparent(seq_menu);
+        gtk_widget_set_parent(seq_menu, gtk_widget_get_parent(w));
+    }
+    char t[40];
+    g_snprintf(t, sizeof t, q ? "Copy sequence %02X" : "Copy (no sequence)", q);
+    gtk_button_set_label(GTK_BUTTON(seq_menu_btn[0]), t);
+    if (q) g_snprintf(t, sizeof t, "Paste over sequence %02X", q);
+    else g_strlcpy(t, "Paste as a new sequence", sizeof t);
+    gtk_button_set_label(GTK_BUTTON(seq_menu_btn[1]), t);
+    g_snprintf(t, sizeof t, q ? "Clear sequence %02X" : "Clear (no sequence)", q);
+    gtk_button_set_label(GTK_BUTTON(seq_menu_btn[2]), t);
+    gtk_widget_set_sensitive(seq_menu_btn[0], q != 0);
+    gtk_widget_set_sensitive(seq_menu_btn[1], seq_clip_full);
+    gtk_widget_set_sensitive(seq_menu_btn[2], q != 0);
+    graphene_point_t pt;
+    if (!gtk_widget_compute_point(w, gtk_widget_get_parent(w), &GRAPHENE_POINT_INIT((float)x, (float)y), &pt)) return;
+    gtk_popover_set_pointing_to(GTK_POPOVER(seq_menu), &(GdkRectangle){(int)pt.x, (int)pt.y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(seq_menu));
+}
+
 /* a double-click on a sequence number: that sequence in the SEQUENCE EDITOR, the keys going to it */
 static gboolean focus_seqlist(gpointer d) { (void)d; inst_panel_focus_seq(); return G_SOURCE_REMOVE; }
 
@@ -692,7 +779,7 @@ void inst_panel_refresh(Editor *e)
         GString *t = g_string_new(SEQTIP[k]);
         if (!q) {
             gtk_widget_add_css_class(seqf[k], "seq-none");
-            g_string_append(t, "\nNone. Type a number, or N for the first unused sequence");
+            g_string_append(t, "\nNone. Type a number, or N for the first unused sequence (right-click: paste one)");
         } else {
             gtk_widget_remove_css_class(seqf[k], "seq-none");
             int len = mym_seq_length(s, q), rep = mym_seq_repeat(s, q);
@@ -700,7 +787,7 @@ void inst_panel_refresh(Editor *e)
             for (int i = 0; i < len && i < 16; i++)
                 g_string_append_printf(t, "%s%X", i ? " " : "", mym_seq_word(s, q, i));
             if (len > 16) g_string_append(t, " …");
-            g_string_append(t, "\nClick: it shows in the sequence editor; double-click: edit it there");
+            g_string_append(t, "\nClick: it shows in the sequence editor; double-click: edit it there; right-click: copy, paste, clear");
         }
         gtk_widget_set_tooltip_text(seqf[k], t->str);
         g_string_free(t, TRUE);
@@ -811,6 +898,11 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(dc), GTK_PHASE_CAPTURE);
         g_signal_connect(dc, "pressed", G_CALLBACK(seqfield_pressed), GINT_TO_POINTER(k));
         gtk_widget_add_controller(seqf[k], GTK_EVENT_CONTROLLER(dc));
+        GtkGesture *rc = gtk_gesture_click_new();
+        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rc), GDK_BUTTON_SECONDARY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(rc), GTK_PHASE_CAPTURE);
+        g_signal_connect(rc, "pressed", G_CALLBACK(seqfield_menu), GINT_TO_POINTER(k));
+        gtk_widget_add_controller(seqf[k], GTK_EVENT_CONTROLLER(rc));
         gtk_widget_set_halign(seqf[k], GTK_ALIGN_START);
         gtk_grid_attach(GTK_GRID(grid), seqf[k], c, r + 1, 1, 1);
     }
