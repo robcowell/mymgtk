@@ -27,7 +27,7 @@ song in mymgtk when you want more control.
   A clip is the pattern a voice plays at that position.
   - Click a clip to see its notes. Drag it to move it; Ctrl+drag makes a linked copy.
   - Double-click a clip to play from it. Double-click an empty spot (or press Enter there) to start a clip.
-  - Right-click a clip for: Repeat Next (linked), Copy Next (a new pattern), Make Unique, Transpose,
+  - Right-click a clip for: Play from Here, Loop This Position, Repeat Next (linked), Copy Next (a new pattern), Make Unique, Transpose,
     Silence, Remove.
   - Right-click a position number for: insert, repeat or copy the position, move it, delete it, and "Repeat
     the Song from Here" (the triangle on the ruler).
@@ -69,7 +69,8 @@ song in mymgtk when you want more control.
   appears when more than one voice plays instruments that use the noise or the buzzer. The YM has only one of
   each, so those voices change each other's sound.
 
-Space plays and stops, Escape stops, Ctrl+Z / Ctrl+Shift+Z undo and redo, and F1 opens **Learn the YM**: eight
+Space plays the song and stops; Shift+Space (or the ⟲ button by ▶) loops the selected position, every lane's clip
+there, until you stop it (maxYMiser's pattern play). Escape stops, Ctrl+Z / Ctrl+Shift+Z undo and redo, and F1 opens **Learn the YM**: eight
 short topics on the chip and on how a song is put together.
 
 ## Files

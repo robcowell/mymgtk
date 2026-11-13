@@ -30,6 +30,7 @@ int ym_lanes(void);                         /* 3 or 4 */
 const char *ym_lane_name(int t);
 bool ym_sound(void);                        /* sound output is open */
 void ym_play_from(int pos);                 /* -1: from the top */
+void ym_play_position(int pos);             /* loop one position's clips, every lane (-1: the selected one) */
 void ym_stop(void);
 bool ym_playing(void);
 void ym_jam(int note, int inst, int track); /* a note while you play: on a track */

@@ -370,6 +370,7 @@ static void clip_action(GSimpleAction *a, GVariant *param, gpointer data)
     int t = menutrack, p = menupos;
     if (!strcmp(n, "new")) { new_clip(t, p); return; }
     if (!strcmp(n, "play")) { ym_play_from(p); return; }
+    if (!strcmp(n, "loop")) { ym_play_position(p); return; }
     ym_begin();
     bool ok = true;
     int r = 0;
@@ -429,6 +430,7 @@ static void popup(double x, double y, int t, int pos, bool ruler)
         GMenu *s = g_menu_new();
         if (c < MYM_REAL_PATTERNS) {
             add_item(s, "Play from Here", "clip.play");
+            add_item(s, "Loop This Position", "clip.loop");
             add_item(s, "Repeat Next (Linked)", "clip.dup-linked");
             add_item(s, "Copy Next (New Pattern)", "clip.dup-new");
             if (arr_uses(ym_song, c) > 1) add_item(s, "Make Unique", "clip.unique");
@@ -723,7 +725,7 @@ GtkWidget *arrange_view_new(void)
     gtk_widget_set_parent(menu, timeline);
     gtk_popover_set_has_arrow(GTK_POPOVER(menu), FALSE);
     group = g_simple_action_group_new();
-    static const char *names[] = { "new", "play", "dup-linked", "dup-new", "unique", "clear", "stop", "tr-up",
+    static const char *names[] = { "new", "play", "loop", "dup-linked", "dup-new", "unique", "clear", "stop", "tr-up",
                                    "tr-down", "tr-oct-up", "tr-oct-down", "tr-up-all", "tr-down-all", "pos-insert",
                                    "pos-dup", "pos-copy", "pos-delete", "pos-loop", "pos-left", "pos-right" };
     for (size_t i = 0; i < G_N_ELEMENTS(names); i++) {

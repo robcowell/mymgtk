@@ -216,6 +216,8 @@ bool ym_sound(void) { return sound; }
 
 bool ym_playing(void) { return sound && player_position(NULL, NULL); }
 
+static int looppos = -1;                         /* the position looping (its songpos isn't the replayer's) */
+
 static void update_playbutton(void)
 {
     bool p = ym_playing();
@@ -223,11 +225,35 @@ static void update_playbutton(void)
     gtk_widget_set_tooltip_text(GTK_WIDGET(playbutton), p ? "Stop (Space)" : "Play the song (Space)");
 }
 
+/* the selected position's clips, every lane, over and over (maxYMiser's pattern play) */
+void ym_play_position(int pos)
+{
+    if (!sound) { ym_toast("There's no sound output"); return; }
+    if (pos < 0) arrange_selection(NULL, &pos);
+    if (pos < 0 || pos >= arr_length(ym_song)) pos = 0;
+    roll_view_release_all();
+    /* pattern play plays the editor's "patterns shown" (state +4..+7), not a position: they're set from the
+     * position for the start, and put back, so playing doesn't change what's saved */
+    uint8_t shown[4];
+    memcpy(shown, ym_song->state + ST_CURPATT, 4);
+    memcpy(ym_song->state + ST_CURPATT, ym_song->songlist[pos], 4);
+    ym_song->state[0x1B] = 0xFF;                 /* (pattern play) */
+    const char *err = player_play(ym_song, pos, true);
+    memcpy(ym_song->state + ST_CURPATT, shown, 4);
+    ym_song->state[0x1B] = 0;
+    looppos = err ? -1 : pos;
+    stale = false;
+    if (err) ym_toast("The replayer couldn't play the song: %s", err);
+    else ym_status("Looping position %d (Space stops)", pos + 1);
+    update_playbutton();
+}
+
 void ym_play_from(int pos)
 {
     if (!sound) { ym_toast("There's no sound output"); return; }
     roll_view_release_all();
     ym_song->state[0x1B] = 0;                    /* (not pattern play) */
+    looppos = -1;
     const char *err = player_play(ym_song, pos < 0 ? 0 : pos, false);
     stale = false;
     if (err) ym_toast("The replayer couldn't play the song: %s", err);
@@ -270,6 +296,7 @@ static gboolean tick(gpointer data)
     bool playing = ym_playing();
     int pos = -1, row = -1;
     if (playing) player_position(&pos, &row);
+    if (playing && looppos >= 0) pos = looppos;
     if (playing || wasplaying) {
         arrange_view_tick(pos, row, playing);
         roll_view_tick(pos, row, playing);
@@ -745,8 +772,17 @@ static GtkWidget *icon_button(const char *icon, const char *tip, const char *act
     return b;
 }
 
+static void loop_clicked(void) { ym_play_position(-1); }
+
 static gboolean sc_play(GtkWidget *w, GVariant *a, gpointer d) { (void)w; (void)a; (void)d; toggle_play(); return TRUE; }
 static gboolean sc_stop(GtkWidget *w, GVariant *a, gpointer d) { (void)w; (void)a; (void)d; ym_stop(); return TRUE; }
+static gboolean sc_loop(GtkWidget *w, GVariant *a, gpointer d)
+{
+    (void)w; (void)a; (void)d;
+    if (ym_playing()) ym_stop();
+    else ym_play_position(-1);
+    return TRUE;
+}
 
 static void add_shortcut(GtkShortcutController *sc, const char *accel, GtkShortcutFunc fn)
 {
@@ -813,6 +849,10 @@ static void on_activate(GtkApplication *application, gpointer data)
     gtk_widget_add_css_class(GTK_WIDGET(playbutton), "suggested-action");
     g_signal_connect_swapped(playbutton, "clicked", G_CALLBACK(toggle_play), NULL);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), GTK_WIDGET(playbutton));
+    GtkWidget *loopbutton = gtk_button_new_from_icon_name("media-playlist-repeat-symbolic");
+    gtk_widget_set_tooltip_text(loopbutton, "Loop the selected position: its clips in every lane (Shift+Space)");
+    g_signal_connect_swapped(loopbutton, "clicked", G_CALLBACK(loop_clicked), NULL);
+    adw_header_bar_pack_start(ADW_HEADER_BAR(header), loopbutton);
 
     GtkWidget *menu = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu), "open-menu-symbolic");
@@ -898,6 +938,7 @@ static void on_activate(GtkApplication *application, gpointer data)
     gtk_shortcut_controller_set_scope(GTK_SHORTCUT_CONTROLLER(sc), GTK_SHORTCUT_SCOPE_GLOBAL);
     add_shortcut(GTK_SHORTCUT_CONTROLLER(sc), "space", sc_play);
     add_shortcut(GTK_SHORTCUT_CONTROLLER(sc), "Escape", sc_stop);
+    add_shortcut(GTK_SHORTCUT_CONTROLLER(sc), "<Shift>space", sc_loop);
     gtk_widget_add_controller(GTK_WIDGET(ym_window), sc);
     GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_FILE, GDK_ACTION_COPY);
     g_signal_connect(drop, "drop", G_CALLBACK(on_drop), NULL);
