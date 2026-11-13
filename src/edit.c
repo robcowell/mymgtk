@@ -153,6 +153,32 @@ void mym_sample_sign(MymSong *s, int i)
         p[k] = (int8_t)((uint8_t)p[k] ^ 0x80);
 }
 
+/* mymgtk's own: near-silence (within +-2 of 0) cut from both ends; the rest moved to the Start, the bytes after it
+ * zeroed. Returns the new length. */
+uint32_t mym_sample_trim(MymSong *s, int i)
+{
+    uint32_t n;
+    int8_t *p = smp(s, i, &n);
+    uint32_t a = 0, b = n;
+    while (a < b && p[a] >= -2 && p[a] <= 2) a++;
+    while (b > a && p[b - 1] >= -2 && p[b - 1] <= 2) b--;
+    memmove(p, p + a, b - a);
+    memset(p + (b - a), 0, n - (b - a));
+    mym_set_sample_len(s, i, b - a);
+    return b - a;
+}
+
+void mym_sample_reverse(MymSong *s, int i)
+{
+    uint32_t n;
+    int8_t *p = smp(s, i, &n);
+    for (uint32_t a = 0, b = n; a + 1 < b; a++, b--) {
+        int8_t t = p[a];
+        p[a] = p[b - 1];
+        p[b - 1] = t;
+    }
+}
+
 /* The replayer's 8-bit -> YM volume table (third_party/.../replay.s/digi_vol.s, by unsigned byte) */
 static const uint8_t DIGI_VOL[256] = {
     13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14,

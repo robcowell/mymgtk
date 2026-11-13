@@ -47,6 +47,20 @@ int main(void)
     for (int k = 0; k < 256; k++) bad += mym_sample(S, 0)[k] != floor((k - 128) / M_SQRT2 + 0.5);
     CHECK(!bad, "attenuate: %d values differ", bad);
 
+    /* trim (mymgtk's): +-2 at the ends cut, the middle kept (zeros inside it too) */
+    {
+        static const int8_t T[10] = {0, 1, -2, 50, 0, -60, 2, 0, -1, 2};
+        set(0, T, 10);
+        uint32_t n = mym_sample_trim(S, 0);
+        CHECK(n == 3 && mym_sample_len(S, 0) == 3, "trim: length %u", n);
+        CHECK(mym_sample(S, 0)[0] == 50 && mym_sample(S, 0)[1] == 0 && mym_sample(S, 0)[2] == -60 && mym_sample(S, 0)[3] == 0,
+              "trim: wrong bytes");
+        static const int8_t R[5] = {1, 2, 3, 4, 5};
+        set(0, R, 5);
+        mym_sample_reverse(S, 0);
+        CHECK(mym_sample(S, 0)[0] == 5 && mym_sample(S, 0)[2] == 3 && mym_sample(S, 0)[4] == 1, "reverse");
+    }
+
     /* YMise: to the top of each YM level (those are the 16 values the editor's 4-bit loaders use too) */
     set(0, all, 256);
     mym_sample_ymise(S, 0);

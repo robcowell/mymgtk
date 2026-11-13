@@ -32,7 +32,8 @@ It started from maxYMiser's screen and has been modernised where that helps:
     then semitone or octave up or down, louder or quieter.
   - **Adv. Edit:** copy an instrument, or replace one with another in the notes; expand or shrink a pattern's
     rows; how a paste meets what's there (overwrite, overlay, underlay) and which columns cut and paste touch.
-  - **Seq/Sample:** the sequence generator and Morph; the DIGIDRUMS sample's volume, pitch and conversions.
+  - **Seq/Sample:** the sequence generator and Morph; the DIGIDRUMS sample's volume, pitch, conversions,
+    and (mymgtk's own) trimming the silence from its ends or reversing it.
   - **Zap/Pack:** clear the song or the instruments; tidy up (maxYMiser's Squish: duplicates merged, gaps
     closed).
   - **Disk:** load and save SNDH tunes, voice sets (.myv), song data (.mys) and instruments (.myi).
@@ -44,7 +45,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
   look at the sequence, click to show it in the SEQUENCE EDITOR, double-click to edit it there, right-click to copy, paste or clear the sequence (pasting on
   none takes the first unused sequence), N for the first unused), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed; double-click one to load a sample into it, right-click
-  one to copy, paste or clear its sample) and the SEQUENCE
+  one, or anywhere in DIGIDRUMS, to copy, paste, clear, trim the silence from the ends of, or reverse its sample) and the SEQUENCE
   EDITOR (right-click a step to insert a step there, a copy of it, or delete it: as Insert and Delete).
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under

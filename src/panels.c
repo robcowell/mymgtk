@@ -1095,7 +1095,8 @@ static int sample_slot(void) { return inst_panel_sample(); }
 
 static GtkWidget *sample_start;
 
-/* the sample editor's buttons (docs/re/samples.md): 0 quieter, 1 louder, 2 sign, 3 YMise, 10 + MymTune */
+/* the sample editor's buttons (docs/re/samples.md): 0 quieter, 1 louder, 2 sign, 3 YMise, 4 trim, 5 reverse
+ * (mymgtk's), 10 + MymTune */
 static void sample_op(GtkButton *b, gpointer d)
 {
     (void)b;
@@ -1104,6 +1105,8 @@ static void sample_op(GtkButton *b, gpointer d)
     if (op == 0 || op == 1) mym_sample_amplify(E->song, i, op == 1);
     else if (op == 2) mym_sample_sign(E->song, i);
     else if (op == 3) mym_sample_ymise(E->song, i);
+    else if (op == 4) mym_sample_trim(E->song, i);
+    else if (op == 5) mym_sample_reverse(E->song, i);
     else mym_sample_tune(E->song, i, (MymTune)(op - 10));
     ed_changed(E);
     inst_panel_refresh(E);                   /* (DIGIDRUMS' Len) */
@@ -1226,9 +1229,13 @@ static GtkWidget *seext_panel(void)
     gtk_box_append(GTK_BOX(other), flat_button("Like a YM digidrum", "Reduce it to the 16 levels a YM digidrum plays (maxYMiser's YMise)", G_CALLBACK(sample_op), GINT_TO_POINTER(3)));
     gtk_box_append(GTK_BOX(other), flat_button("Signed ↔ unsigned", "Convert between signed and unsigned 8-bit (for a sample loaded in the other form)", G_CALLBACK(sample_op), GINT_TO_POINTER(2)));
     grid_row(g, 3, "Convert", other);
+    GtkWidget *ed = linked();
+    gtk_box_append(GTK_BOX(ed), flat_button("Trim silence", "Cut the near-silent bytes (within ±2 of 0) from its start and end", G_CALLBACK(sample_op), GINT_TO_POINTER(4)));
+    gtk_box_append(GTK_BOX(ed), flat_button("Reverse", "Back to front", G_CALLBACK(sample_op), GINT_TO_POINTER(5)));
+    grid_row(g, 4, "Edit", ed);
     sample_start = hexfield_new(4, 0, 0xFFFF, start_changed, NULL);
     gtk_widget_set_tooltip_text(sample_start, "Where the sample starts in its buffer: raising it trims the start (no data moves)");
-    grid_row(g, 4, "Start", sample_start);
+    grid_row(g, 5, "Start", sample_start);
     gtk_box_append(GTK_BOX(sm), g);
     gtk_box_append(GTK_BOX(b), right);
     return b;
