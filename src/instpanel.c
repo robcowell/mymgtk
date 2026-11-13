@@ -40,9 +40,17 @@ static void name_pressed(GtkGestureClick *g, int n, double x, double y, gpointer
 
 /* right-click a name: copy, paste, clear (mymgtk's; the clipboard holds the instrument's own bytes: its sequence
  * numbers, not the sequences) */
+/* a right-click menu closed: the widget it came from never saw the pointer leave (the menu took it) */
+static void menu_closed(GtkPopover *p, gpointer src)
+{
+    (void)p;
+    GtkWidget *w = *(GtkWidget **)src;
+    if (w) gtk_widget_unset_state_flags(w, GTK_STATE_FLAG_PRELIGHT | GTK_STATE_FLAG_ACTIVE);
+}
+
 static uint8_t inst_clip[MYM_INSTBYTES];
 static bool inst_clip_full;
-static GtkWidget *inst_menu;
+static GtkWidget *inst_menu, *inst_menu_src;
 static int inst_menu_n;
 
 static void inst_menu_do(GtkButton *b, gpointer d)
@@ -88,7 +96,9 @@ static void name_menu(GtkGestureClick *g, int n, double x, double y, gpointer da
         }
         gtk_popover_set_child(GTK_POPOVER(inst_menu), box);
         gtk_widget_set_parent(inst_menu, names);
+        g_signal_connect(inst_menu, "closed", G_CALLBACK(menu_closed), &inst_menu_src);
     }
+    inst_menu_src = w;
     /* Paste only with something copied */
     GtkWidget *paste = gtk_widget_get_next_sibling(gtk_widget_get_first_child(gtk_popover_get_child(GTK_POPOVER(inst_menu))));
     gtk_widget_set_sensitive(paste, inst_clip_full);
@@ -500,7 +510,7 @@ static void seqfield_focus(GtkEventControllerFocus *c, gpointer data)
  * field with none takes the first unused sequence for it. */
 static uint8_t seq_clip[MYM_SEQBYTES];
 static bool seq_clip_full;
-static GtkWidget *seq_menu, *seq_menu_btn[3];
+static GtkWidget *seq_menu, *seq_menu_btn[3], *seq_menu_src;
 static int seq_menu_kind;
 
 static void seq_menu_do(GtkButton *b, gpointer d)
@@ -562,10 +572,12 @@ static void seqfield_menu(GtkGestureClick *g, int n, double x, double y, gpointe
         }
         gtk_popover_set_child(GTK_POPOVER(seq_menu), box);
         gtk_widget_set_parent(seq_menu, gtk_widget_get_parent(w));
+        g_signal_connect(seq_menu, "closed", G_CALLBACK(menu_closed), &seq_menu_src);
     } else if (gtk_widget_get_parent(seq_menu) != gtk_widget_get_parent(w)) {
         gtk_widget_unparent(seq_menu);
         gtk_widget_set_parent(seq_menu, gtk_widget_get_parent(w));
     }
+    seq_menu_src = w;
     char t[40];
     g_snprintf(t, sizeof t, q ? "Copy sequence %02X" : "Copy (no sequence)", q);
     gtk_button_set_label(GTK_BUTTON(seq_menu_btn[0]), t);
@@ -735,6 +747,77 @@ static void drum_clear(GtkButton *b, gpointer d)
     inst_panel_refresh(E);
 }
 
+/* right-click a slot's button: copy, paste or clear its sample (the bytes from its Start, its length) */
+static int8_t *smp_clip;
+static uint32_t smp_clip_len;
+static bool smp_clip_full;
+static GtkWidget *smp_menu, *smp_menu_btn[3], *smp_menu_src;
+
+static void smp_menu_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    int what = GPOINTER_TO_INT(d), i = drum - 1;
+    gtk_popover_popdown(GTK_POPOVER(smp_menu));
+    MymSong *s = E->song;
+    if (what == 0) {
+        smp_clip_len = mym_sample_len(s, i);
+        g_free(smp_clip);
+        smp_clip = g_memdup2(mym_sample(s, i), smp_clip_len ? smp_clip_len : 1);
+        smp_clip_full = true;
+        ed_status(E, "Sample %d copied (%u bytes)", drum, smp_clip_len);
+        return;
+    }
+    if (what == 2) { drum_clear(NULL, NULL); ed_status(E, "Sample %d cleared (Undo brings it back)", drum); return; }
+    ed_checkpoint(E);
+    mym_sample_clear(s, i);
+    memcpy(mym_sample_buf(s, i), smp_clip, smp_clip_len);
+    mym_set_sample_len(s, i, smp_clip_len);
+    ed_changed(E);
+    inst_panel_refresh(E);
+    ed_status(E, "Sample %d pasted: %u bytes (Undo takes it back)", drum, smp_clip_len);
+}
+
+static void drum_menu(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)n;
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+    GtkWidget *row = gtk_widget_get_parent(gtk_widget_get_parent(w));   /* (the DIGIDRUMS grid: not the joined
+                                                                        * buttons' box, whose last child it'd become) */
+    drum = GPOINTER_TO_INT(data);
+    inst_panel_refresh(E);
+    if (!smp_menu) {
+        smp_menu = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(smp_menu), FALSE);
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        for (int i = 0; i < 3; i++) {
+            smp_menu_btn[i] = gtk_button_new_with_label("");
+            gtk_widget_add_css_class(smp_menu_btn[i], "flat");
+            g_signal_connect(smp_menu_btn[i], "clicked", G_CALLBACK(smp_menu_do), GINT_TO_POINTER(i));
+            gtk_box_append(GTK_BOX(box), smp_menu_btn[i]);
+        }
+        gtk_popover_set_child(GTK_POPOVER(smp_menu), box);
+        gtk_widget_set_parent(smp_menu, row);
+        g_signal_connect(smp_menu, "closed", G_CALLBACK(menu_closed), &smp_menu_src);
+    }
+    smp_menu_src = w;
+    bool full = mym_sample_len(E->song, drum - 1) != 0;
+    char t[40];
+    g_snprintf(t, sizeof t, full ? "Copy sample %d" : "Copy (sample %d is empty)", drum);
+    gtk_button_set_label(GTK_BUTTON(smp_menu_btn[0]), t);
+    g_snprintf(t, sizeof t, full ? "Paste over sample %d" : "Paste into sample %d", drum);
+    gtk_button_set_label(GTK_BUTTON(smp_menu_btn[1]), t);
+    g_snprintf(t, sizeof t, "Clear sample %d", drum);
+    gtk_button_set_label(GTK_BUTTON(smp_menu_btn[2]), t);
+    gtk_widget_set_sensitive(smp_menu_btn[0], full);
+    gtk_widget_set_sensitive(smp_menu_btn[1], smp_clip_full);
+    gtk_widget_set_sensitive(smp_menu_btn[2], full);
+    graphene_point_t pt;
+    if (!gtk_widget_compute_point(w, row, &GRAPHENE_POINT_INIT((float)x, (float)y), &pt)) return;
+    gtk_popover_set_pointing_to(GTK_POPOVER(smp_menu), &(GdkRectangle){(int)pt.x, (int)pt.y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(smp_menu));
+}
+
 /* ---------------------------------------------------------------- refresh */
 void ed_select_instrument(Editor *e, int n)
 {
@@ -815,9 +898,9 @@ void inst_panel_refresh(Editor *e)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(drumbtn[i]), i == drum - 1);
         if (n) gtk_widget_remove_css_class(drumbtn[i], "sample-empty");
         else gtk_widget_add_css_class(drumbtn[i], "sample-empty");
-        char tip[96];
-        if (n) g_snprintf(tip, sizeof tip, "Sample %d: %u bytes\nDouble-click to load another", i + 1, n);
-        else g_snprintf(tip, sizeof tip, "Sample %d: empty\nDouble-click to load one", i + 1);
+        char tip[160];
+        if (n) g_snprintf(tip, sizeof tip, "Sample %d: %u bytes\nDouble-click to load another; right-click to copy, paste or clear", i + 1, n);
+        else g_snprintf(tip, sizeof tip, "Sample %d: empty\nDouble-click to load one; right-click to paste", i + 1);
         gtk_widget_set_tooltip_text(drumbtn[i], tip);
     }
     hexfield_set(drumlen, s->digiparams[drum - 1][0] << 8 | s->digiparams[drum - 1][1]);
@@ -952,6 +1035,11 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(dc), GTK_PHASE_CAPTURE);
         g_signal_connect(dc, "pressed", G_CALLBACK(drum_pressed), GINT_TO_POINTER(i + 1));
         gtk_widget_add_controller(drumbtn[i], GTK_EVENT_CONTROLLER(dc));
+        GtkGesture *rc = gtk_gesture_click_new();
+        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rc), GDK_BUTTON_SECONDARY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(rc), GTK_PHASE_CAPTURE);
+        g_signal_connect(rc, "pressed", G_CALLBACK(drum_menu), GINT_TO_POINTER(i + 1));
+        gtk_widget_add_controller(drumbtn[i], GTK_EVENT_CONTROLLER(rc));
         gtk_box_append(GTK_BOX(slots), drumbtn[i]);
     }
     gtk_grid_attach(GTK_GRID(dd), slots, 0, 0, 3, 1);
