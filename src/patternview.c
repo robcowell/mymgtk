@@ -119,7 +119,7 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
         int nf = t < 3 ? 5 : 6;
         for (int k = 0; k < nf; k++) {
             char lab[80];
-            g_snprintf(lab, sizeof lab, "<span foreground='%s' size='small' alpha='75%%'>%s</span>",
+            g_snprintf(lab, sizeof lab, "<span foreground='%s' alpha='70%%'>%s</span>",
                        t < 3 ? YM_COLS[k] : D_COLS[k], t < 3 ? YM_NAMES[k] : D_NAMES[k]);
             pango_layout_set_markup(lay, lab, -1);
             int lw, lh;
