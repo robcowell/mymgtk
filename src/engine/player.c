@@ -1,6 +1,7 @@
 #include "player.h"
 
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "format.h"
@@ -32,18 +33,51 @@ void player_open(uint32_t r)
     pthread_mutex_unlock(&lock);
 }
 
+/* The song goes in as the editor keeps it in its own memory: every real pattern unpacked (64 rows, the RLE bytes
+ * 0, which the replayer's pattern table takes as it takes a packed stream) and all 256 sequences, so an edit is a
+ * copy to the same place while it plays (player_update). */
+#define SONG_HEAD 0x44A                 /* tag, state, song list, length, repeat (formats.md 2) */
+#define VOICE_INST 0x28                 /* instruments in the .MYV (formats.md 3) */
+#define VOICE_SEQ 0x848
+static uint8_t loaded_init[3];          /* the state bytes the replayer only reads at INIT */
+static uint32_t loaded_samples[MYM_SAMPLES];
+
+static void song_image(const MymSong *s, Buf *mys)
+{
+    Buf packed = {0};
+    mym_save_mys(s, &packed);
+    mys->len = 0;
+    mys->cap = SONG_HEAD + (size_t)MYM_REAL_PATTERNS * MYM_ROWS * MYM_ROWBYTES;
+    mys->data = malloc(mys->cap);
+    memcpy(mys->data, packed.data, SONG_HEAD);
+    memcpy(mys->data + SONG_HEAD, s->patterns, mys->cap - SONG_HEAD);
+    for (size_t r = SONG_HEAD + 7; r < mys->cap; r += MYM_ROWBYTES)
+        mys->data[r] = 0;
+    mys->len = mys->cap;
+    buf_free(&packed);
+}
+
+static void note_init_state(const MymSong *s)
+{
+    loaded_init[0] = s->state[ST_DMAMODE];
+    loaded_init[1] = s->state[ST_DMAVOL];
+    loaded_init[2] = s->state[ST_TIMERS];
+    memcpy(loaded_samples, s->samplelen, sizeof loaded_samples);
+}
+
 /* a fresh machine with the song; the replayer initialised (pattern: pattern play at songpos) */
 static const char *boot(const MymSong *s, int songpos, bool pattern)
 {
     Buf mys = {0}, myv = {0};
-    mym_save_mys(s, &mys);
-    mym_save_myv(s, &myv);
+    song_image(s, &mys);
+    mym_save_myv_n(s, &myv, MYM_SEQUENCES);
     st_open(rate);
     const char *err = st_load(replay_bin167, replay_bin167_len, myv.data, myv.len, mys.data, mys.len);
     buf_free(&mys);
     buf_free(&myv);
     if (err)
         return err;
+    note_init_state(s);
     uint8_t *st = state();
     for (size_t i = 0; i < sizeof LIVE / sizeof LIVE[0]; i++)      /* (saving clears the mutes) */
         st[LIVE[i]] = s->state[LIVE[i]];
@@ -131,6 +165,41 @@ void player_sync(const MymSong *s)
         st_set_rate(s->state[ST_TCHZ]);
     }
     pthread_mutex_unlock(&lock);
+}
+
+bool player_update(const MymSong *s)
+{
+    pthread_mutex_lock(&lock);
+    bool live = loaded && !memcmp(loaded_samples, s->samplelen, sizeof loaded_samples) &&
+                loaded_init[0] == s->state[ST_DMAMODE] && loaded_init[1] == s->state[ST_DMAVOL] &&
+                loaded_init[2] == s->state[ST_TIMERS];
+    if (live) {
+        uint8_t *song = st_ram() + st_song_addr(), *voice = st_ram() + st_voice_addr();
+        memcpy(song + 0x48, s->songlist, sizeof s->songlist);
+        song[0x448] = s->length;
+        song[0x449] = s->repeat;
+        for (int p = 0; p < MYM_REAL_PATTERNS; p++)
+            for (int r = 0; r < MYM_ROWS; r++) {
+                uint8_t *d = song + SONG_HEAD + ((size_t)p * MYM_ROWS + r) * MYM_ROWBYTES;
+                memcpy(d, s->patterns[p][r], MYM_ROWBYTES - 1);
+                d[MYM_ROWBYTES - 1] = 0;
+            }
+        memcpy(voice + VOICE_INST, s->inst, sizeof s->inst);
+        memcpy(voice + VOICE_SEQ, s->seq, sizeof s->seq);
+        /* samples of the same lengths: their bytes, where the replayer's pointers find them */
+        for (int i = 0; i < MYM_SAMPLES; i++)
+            if (s->samplelen[i]) {
+                uint32_t at = st_voice_addr() + 4 * (uint32_t)i;
+                const uint8_t *ram = st_ram();
+                uint32_t off = (uint32_t)(ram[at] << 24 | ram[at + 1] << 16 | ram[at + 2] << 8 | ram[at + 3]);
+                memcpy(st_ram() + at + off, s->sample[i], s->samplelen[i]);
+            }
+        for (size_t i = 0; i < sizeof LIVE / sizeof LIVE[0]; i++)
+            state()[LIVE[i]] = s->state[LIVE[i]];
+        st_set_rate(s->state[ST_TCHZ]);
+    }
+    pthread_mutex_unlock(&lock);
+    return live;
 }
 
 bool player_position(int *songpos, int *row)

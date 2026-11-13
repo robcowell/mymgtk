@@ -19,9 +19,13 @@ With Config's Scroll on, the pattern follows playback; the row playing is marked
 clock (from PLAY, held at STOP, M:SS up to 9:59 as on the ST). To give an SNDH its length, play the song to its
 end, stop, tick Disk Op.'s Time and save: as in maxYMiser, the clock is what's written.
 
-Settings changed while playing (speed, mutes, jam mode, edit volume, the TC rate) reach the replayer at once.
-Edits to patterns, instruments and the song list take effect the next time you press play (the replayer
-plays the song as it was when it started).
+Edits reach the replayer while it plays, as in maxYMiser: the song is in the emulated ST's memory as the editor
+keeps it in its own (every pattern unpacked, all 256 sequences), and each edit copies the song list, patterns,
+instruments, sequences and samples there (`player_update`), with the settings (speed, mutes, jam mode, edit
+volume, the TC rate). A channel reads an instrument's record when it changes to that instrument (or after a note off),
+so an edited instrument is heard from then; sequences change at once. What the replayer sets up only at INIT (a sample's length, the DMA
+mode and volume levels, the timers) waits for the next PLAY. The unpacked song plays the same YM writes as the
+packed .MYS (`tests/test_player`); only the cycles a row takes to read differ, as they do in maxYMiser.
 
 ## The emulated machine (`src/engine/`, no GTK)
 

@@ -18,6 +18,10 @@ const char *player_play(const MymSong *s, int songpos, bool pattern);
 void player_stop(void);
 void player_note(int note, int inst, int track);       /* manual play (the replayer's manualplaynote) */
 void player_sync(const MymSong *s);                    /* the live settings into the replayer's state */
+/* an edited song into the running replayer: song list, patterns, instruments, sequences, samples and the live
+ * settings, as maxYMiser edits its own memory while it plays. false if it can't be (a sample's length, the DMA
+ * mode or volume levels, or the timers changed: the replayer sets those up at INIT): load or play it again. */
+bool player_update(const MymSong *s);
 bool player_position(int *songpos, int *row);          /* true while playing */
 bool player_loaded(void);
 void player_render(float *out, int frames);            /* stereo, interleaved */

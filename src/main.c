@@ -76,9 +76,10 @@ static void update_title(Editor *e)
 void ed_changed(Editor *e)
 {
     e->dirty = TRUE;
-    e->stale = TRUE;                /* (the player has the song as it was: reloaded before it plays again) */
+    /* the edit reaches the replayer as it plays (as in maxYMiser); if it can't, the song is reloaded before it
+     * plays again */
     if (e->sound)
-        player_sync(e->song);
+        e->stale = !player_update(e->song);
     update_title(e);
     pattern_view_redraw(e);
     song_view_redraw(e);

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "engine/player.h"
+#include "engine/st.h"
 #include "format.h"
 
 static int fails;
@@ -92,6 +93,89 @@ int main(void)
     level(1);
     l = level(1);
     CHECK(l > 0.02, "unmuted, it sounds again: %.4f", l);
+    /* the song as the player loads it (patterns unpacked, all sequences) plays as the packed .MYS does: the same
+     * YM writes, cycle for cycle */
+    {
+        static char a[1 << 20], b[1 << 20];
+        snprintf(p, sizeof p, "%sEXAMPLE3.MYS", dir);
+        uint8_t *mys = slurp(p, &n);
+        size_t mysn = n;
+        snprintf(p, sizeof p, "%sEXAMPLE3.MYV", dir);
+        uint8_t *myv = slurp(p, &n);
+        size_t myvn = n;
+        MymSong *x = mym_new();
+        mym_load_mys(x, mys, mysn);
+        mym_load_myv(x, myv, myvn);
+        FILE *f = fmemopen(a, sizeof a, "w");
+        CHECK(!player_play(x, 0, false), "example 3 plays");
+        st_trace(f);
+        level(3);
+        st_trace(NULL);
+        fclose(f);
+        extern const unsigned char replay_bin167[];
+        extern const unsigned int replay_bin167_len;
+        st_open(48000);
+        st_load(replay_bin167, replay_bin167_len, myv, myvn, mys, mysn);
+        st_set_rate(50);
+        st_call(REPLAY_INIT, 0, 0, 0);
+        st_ticking(true);
+        f = fmemopen(b, sizeof b, "w");
+        st_trace(f);
+        for (int i = 0; i < 30; i++) st_render(buf, 4800);
+        st_trace(NULL);
+        fclose(f);
+        /* the same writes, and the same gaps between them within a call (across calls they differ by up to a few
+         * hundred cycles: reading an unpacked row takes another time than a packed one, as in maxYMiser's editor,
+         * which plays its unpacked patterns too) */
+        int same = 0, gaps = 0, lines = 0;
+        long long pa_c = -1, pb_c = -1;
+        for (char *pa = a, *pb = b; *pa && *pb; lines++) {
+            long long ca, cb;
+            int ra, va, rb, vb;
+            sscanf(pa, "%lld %d %d", &ca, &ra, &va);
+            sscanf(pb, "%lld %d %d", &cb, &rb, &vb);
+            same += ra == rb && va == vb;
+            gaps += pa_c < 0 || ca - pa_c == cb - pb_c || ca - pa_c > 20000;
+            pa_c = ca;
+            pb_c = cb;
+            pa = strchr(pa, '\n') + 1;
+            pb = strchr(pb, '\n') + 1;
+        }
+        CHECK(lines > 1000 && same == lines && gaps >= lines - 2,
+              "unpacked and packed play the same: %d of %d writes, %d gaps", same, lines, gaps);
+        mym_free(x);
+    }
+    /* edits reach the replayer as it plays: a silent pattern gets notes, then a volume sequence goes to 0 */
+    {
+        MymSong *x = mym_new();
+        snprintf(p, sizeof p, "%sEXAMPLE1.MYV", dir);
+        d = slurp(p, &n);
+        mym_load_myv(x, d, n);
+        x->songlist[0][0] = 5;
+        x->songlist[0][1] = x->songlist[0][2] = x->songlist[0][3] = MYM_PAT_EMPTY;
+        memcpy(x->state + ST_CURPATT, x->songlist[0], 4);
+        CHECK(!player_play(x, 0, true), "plays an empty pattern");
+        level(0.5);
+        l = level(0.5);
+        CHECK(l < 0.002, "silent: %.4f", l);
+        for (int r = 0; r < 64; r += 4) {
+            mym_row(x, 5, r)[ROW_NOTE] = 12 * 5;
+            mym_row(x, 5, r)[ROW_INST] = 1;
+        }
+        CHECK(player_update(x), "the pattern edit goes in live");
+        l = level(2);
+        CHECK(l > 0.02, "the notes play: %.4f", l);
+        uint8_t vs = mym_inst(x, 1)[IN_SEQ + SEQ_VOL];
+        for (int k = 0; k < MYM_SEQSTEPS; k++) mym_seq_setword(x, vs, k, 0);
+        CHECK(player_update(x), "the sequence edit goes in live");
+        level(0.3);
+        l = level(1);
+        CHECK(l < 0.002, "its volume sequence is 0 now: %.4f", l);
+        x->samplelen[0]++;
+        CHECK(!player_update(x), "a sample's length can't change live");
+        x->samplelen[0]--;
+        mym_free(x);
+    }
     CHECK(!player_error()[0], "no crash: %s", player_error());
     printf(fails ? "%d failed\n" : "player: all passed\n", fails);
     return fails != 0;
