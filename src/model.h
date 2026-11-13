@@ -90,6 +90,7 @@ MymSong *mym_new(void);
 void mym_copy(MymSong *to, const MymSong *from);   /* everything, the samples' memory too (to: from mym_new) */
 void mym_free(MymSong *s);
 void mym_clear_song(MymSong *s);     /* patterns, song list and state */
+void mym_clear_instrument(MymSong *s, int n);   /* 1-32: as an empty slot (name, sequences, settings) */
 void mym_clear_voices(MymSong *s);   /* instruments, sequences, samples (all buffers cleared) */
 
 /* sample i (0..7): its bytes, length (the digiparams word, 0..$7FFF) and buffer */

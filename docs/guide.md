@@ -38,7 +38,8 @@ It started from maxYMiser's screen and has been modernised where that helps:
   - **Disk:** load and save SNDH tunes, voice sets (.myv), song data (.mys) and instruments (.myi).
   - **Help** (every key) and **About** (title and artist).
 - **Right: the instruments.** All 32 in one list, in maxYMiser's banks of eight (the keypad's 1-8 pick in the
-  current bank); click a name (or its number) to pick it, double-click it to rename it. Under it the instrument editor (the de-tune matrix: which of
+  current bank); click a name (or its number) to pick it, double-click it to rename it, right-click it to copy,
+  paste or clear the instrument (its settings and sequence numbers; the sequences themselves stay where they are). Under it the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
   look at the sequence, click to show it in the SEQUENCE EDITOR, double-click to edit it there, N for the first unused), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed; double-click one to load a sample into it) and the SEQUENCE

@@ -38,6 +38,66 @@ static void name_pressed(GtkGestureClick *g, int n, double x, double y, gpointer
     if (!loading) ed_select_instrument(E, GPOINTER_TO_INT(data));
 }
 
+/* right-click a name: copy, paste, clear (mymgtk's; the clipboard holds the instrument's own bytes: its sequence
+ * numbers, not the sequences) */
+static uint8_t inst_clip[MYM_INSTBYTES];
+static bool inst_clip_full;
+static GtkWidget *inst_menu;
+static int inst_menu_n;
+
+static void inst_menu_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    int what = GPOINTER_TO_INT(d), n = inst_menu_n;
+    gtk_popover_popdown(GTK_POPOVER(inst_menu));
+    uint8_t *in = mym_inst(E->song, n);
+    if (what == 0) {
+        memcpy(inst_clip, in, MYM_INSTBYTES);
+        inst_clip_full = true;
+        ed_status(E, "Instrument %02X copied", n);
+        return;
+    }
+    ed_checkpoint(E);
+    if (what == 1) memcpy(in, inst_clip, MYM_INSTBYTES);
+    else mym_clear_instrument(E->song, n);
+    ed_changed(E);
+    ed_select_instrument(E, n);
+    inst_panel_refresh(E);
+    ed_status(E, what == 1 ? "Instrument %02X pasted (Undo takes it back)" : "Instrument %02X cleared (Undo brings it back)", n);
+}
+
+static void name_menu(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)n;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    inst_menu_n = GPOINTER_TO_INT(data);
+    ed_select_instrument(E, inst_menu_n);
+    if (!inst_menu) {
+        inst_menu = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(inst_menu), FALSE);
+        gtk_widget_set_halign(inst_menu, GTK_ALIGN_START);
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        static const char *L[3] = {"Copy", "Paste", "Clear"};
+        for (int i = 0; i < 3; i++) {
+            GtkWidget *b = gtk_button_new_with_label(L[i]);
+            gtk_widget_add_css_class(b, "flat");
+            gtk_label_set_xalign(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(b))), 0);
+            g_signal_connect(b, "clicked", G_CALLBACK(inst_menu_do), GINT_TO_POINTER(i));
+            gtk_box_append(GTK_BOX(box), b);
+        }
+        gtk_popover_set_child(GTK_POPOVER(inst_menu), box);
+        gtk_widget_set_parent(inst_menu, names);
+    }
+    /* Paste only with something copied */
+    GtkWidget *paste = gtk_widget_get_next_sibling(gtk_widget_get_first_child(gtk_popover_get_child(GTK_POPOVER(inst_menu))));
+    gtk_widget_set_sensitive(paste, inst_clip_full);
+    graphene_point_t pt;
+    if (!gtk_widget_compute_point(w, names, &GRAPHENE_POINT_INIT((float)x, (float)y), &pt)) return;
+    gtk_popover_set_pointing_to(GTK_POPOVER(inst_menu), &(GdkRectangle){(int)pt.x, (int)pt.y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(inst_menu));
+}
+
 static void rename_inst(GtkEditable *ed, gpointer data)
 {
     int n = GPOINTER_TO_INT(data);
@@ -85,7 +145,7 @@ GtkWidget *inst_selector_new(Editor *e)
         gtk_widget_set_hexpand(name_edit[i], TRUE);
         gtk_editable_set_max_width_chars(GTK_EDITABLE(name_edit[i]), IN_NAMELEN);
         g_signal_connect(name_edit[i], "changed", G_CALLBACK(rename_inst), GINT_TO_POINTER(i + 1));
-        gtk_widget_set_tooltip_text(name_edit[i], "Click to pick, double-click to rename");
+        gtk_widget_set_tooltip_text(name_edit[i], "Click to pick, double-click to rename, right-click to copy, paste or clear");
         GtkGesture *pick = gtk_gesture_click_new();
         gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(pick), GTK_PHASE_CAPTURE);
         g_signal_connect(pick, "pressed", G_CALLBACK(name_pressed), GINT_TO_POINTER(i + 1));
@@ -93,6 +153,11 @@ GtkWidget *inst_selector_new(Editor *e)
         gtk_box_append(GTK_BOX(row), name_edit[i]);
         gtk_list_box_append(GTK_LIST_BOX(names), row);
         name_row[i] = GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(names), i));
+        GtkGesture *rc = gtk_gesture_click_new();
+        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rc), GDK_BUTTON_SECONDARY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(rc), GTK_PHASE_CAPTURE);
+        g_signal_connect(rc, "pressed", G_CALLBACK(name_menu), GINT_TO_POINTER(i + 1));
+        gtk_widget_add_controller(name_row[i], GTK_EVENT_CONTROLLER(rc));
     }
     g_signal_connect(names, "row-selected", G_CALLBACK(row_selected), NULL);
     names_sw = gtk_scrolled_window_new();

@@ -11,6 +11,11 @@ static void default_inst(uint8_t *in)
     in[IN_DIGIRATE] = 0x20;
 }
 
+void mym_clear_instrument(MymSong *s, int n)
+{
+    if (n >= 1 && n <= MYM_INSTRUMENTS) default_inst(s->inst[n - 1]);
+}
+
 /* maxYMiser's new song (its start-up and Zap/Pack's song button: sub_2bc36 zeroes, sub_2bcbc sets these;
  * docs/re/squish-seqgen.md 1.1). The title and artist go; the year stays (it's the editor's, not the song's). */
 void mym_clear_song(MymSong *s)
