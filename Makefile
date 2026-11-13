@@ -98,6 +98,9 @@ $(MBUILD)/softfloat.o: $(MUSASHI)/softfloat/softfloat.c
 src/engine/st.o: src/engine/st.c src/engine/st.h src/engine/m68kconf_mym.h $(MBUILD)/m68kops.h
 	$(CC) $(CFLAGS) $(MUSASHI_CFLAGS) -c -o $@ $<
 
+tests/tomys: tests/tomys.c $(ENGINE)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
 tests/play_wav: tests/play_wav.c src/engine/st.o $(CHIPS) $(MUSASHI_OBJS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 

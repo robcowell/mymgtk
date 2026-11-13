@@ -61,6 +61,21 @@ song's rate) and in the engine, and compares every YM register write and the sou
 | Frequent, Sid Jensen (DMA, SID) | 16216 identical in order | 12196-12212 both | 0.982, -0.3 dB |
 | Proto, Camel Trot (DMA) | all 44295 identical, in order | (none) | 0.645, -0.3 dB |
 
+ymonkey's songs (2026-11-13; the starter song from `src/starter.c`, then with one instrument swapped for a timer
+preset, that instrument playing from the first position):
+
+| song | YM writes | timer periods (cycles) | spectrogram correlation, level |
+|---|---|---|---|
+| My First Tune (square, noise, chords) | all 7227 identical, in order | (none) | 0.911, -0.07 dB |
+| with SID Lead | per register identical but volume A (timer writes interleave) | 12012, 18072, 15140 both | 0.881, -0.19 dB |
+| with PWM Chords | per register identical but volume A (timer writes interleave) | (as Timer Effects) | 0.958, 0.00 dB |
+| with Sync-Buzzer Bass | every register's stream identical | 18280, 15340 both | **0.461, -1.15 dB** |
+
+The sync-buzzer bass is open: the replayer drives the YM the same in both (values and timer periods), so the
+difference is in how the envelope restarted by the timer sounds, at these higher envelope pitches (the bass's
+octave notes put the buzzer up to E-5). Metabuzz scored 0.818. Something to look at in the YM port, against
+Hatari.
+
 Where the order of writes parts, a timer effect's interrupt and the 200 Hz tick land in a different order,
 which depends on when the replay started (Hatari's boot) and isn't a difference in the sound. The spectrogram
 compares phase-blind: the noise generator's pattern and the tone counters' phases after boot are not the same
