@@ -936,6 +936,63 @@ static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
         ed_jam_release(e, e->track, track5(e) == 4);
 }
 
+/* right-click a cell (a channel's row: note, instrument, volume, effects; on the DMA track one channel's note,
+ * sample, volume): copy, paste or clear it, every column of it */
+static uint8_t cellbuf[1][MYM_ROWBYTES];
+static int cell_kind = -1;                      /* what's copied: 0 a YM cell, 1 a DMA one; -1 nothing */
+static GtkWidget *cell_pop, *cell_btn[3];
+
+static void cell_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    Editor *e = g_object_get_data(G_OBJECT(cell_pop), "editor");
+    int what = GPOINTER_TO_INT(d), t5 = track5(e);
+    gtk_popover_popdown(GTK_POPOVER(cell_pop));
+    MymSong *s = e->song;
+    const uint8_t *pats = s->state + ST_CURPATT;
+    if (what == 0) {
+        mym_clip_read(s, pats, t5, e->row, 1, cellbuf);
+        cell_kind = t5 >= 3;
+        ed_status(e, "Cell copied");
+        return;
+    }
+    ed_checkpoint(e);
+    if (what == 1) mym_clip_paste(s, pats, t5, e->row, 1, (const uint8_t (*)[MYM_ROWBYTES])cellbuf, 0xFF, 0);
+    else mym_clip_clear(s, pats, t5, e->row, 1, 0xFF);
+    ed_changed(e);
+    describe_cursor(e);
+    gtk_widget_queue_draw(e->pattern);
+    ed_status(e, what == 1 ? "Cell pasted (Undo takes it back)" : "Cell cleared (Undo brings it back)");
+}
+
+static void cell_menu(Editor *e, double x, double y)
+{
+    if (!cell_pop) {
+        cell_pop = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(cell_pop), FALSE);
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        static const char *L[3] = {"Copy cell", "Paste cell", "Clear cell"};
+        for (int i = 0; i < 3; i++) {
+            cell_btn[i] = gtk_button_new_with_label(L[i]);
+            gtk_widget_add_css_class(cell_btn[i], "flat");
+            g_signal_connect(cell_btn[i], "clicked", G_CALLBACK(cell_do), GINT_TO_POINTER(i));
+            gtk_box_append(GTK_BOX(box), cell_btn[i]);
+        }
+        gtk_popover_set_child(GTK_POPOVER(cell_pop), box);
+        gtk_widget_set_parent(cell_pop, e->pattern);
+        g_object_set_data(G_OBJECT(cell_pop), "editor", e);
+    }
+    bool real = cursor_row(e) != NULL, dma = track5(e) >= 3;
+    gtk_widget_set_sensitive(cell_btn[0], real);
+    gtk_widget_set_sensitive(cell_btn[1], real && cell_kind == dma);
+    gtk_widget_set_sensitive(cell_btn[2], real);
+    gtk_widget_set_tooltip_text(cell_btn[1], cell_kind >= 0 && cell_kind != dma
+                                ? (dma ? "The cell copied is a YM one" : "The cell copied is a DMA one") : NULL);
+    if (!real) ed_status(e, "A preset pattern: choose a pattern number above the channel to edit one");
+    gtk_popover_set_pointing_to(GTK_POPOVER(cell_pop), &(GdkRectangle){(int)x, (int)y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(cell_pop));
+}
+
 static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
     View *v = data;
@@ -951,8 +1008,6 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
                 (right ? solo : toggle_mutes)(e, t < 3 ? (uint8_t)(1 << t) : 0x18);
         return;
     }
-    if (right)
-        return;
     if (y < HEAD * v->ch)
         return;
     int row = e->row - visible / 2 + (int)((y - HEAD * v->ch) / v->ch);
@@ -966,6 +1021,12 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
                 e->col = c;
             }
         }
+    if (right) {                                /* a cell's menu, the cursor moved there first */
+        describe_cursor(e);
+        gtk_widget_queue_draw(e->pattern);
+        cell_menu(e, x, y);
+        return;
+    }
     uint8_t *r = n == 2 ? cursor_row(e) : NULL;
     if (r && e->track < 3 && (e->col == YC_INST1 || e->col == YC_INST2) && r[ROW_INST] >= 1 && r[ROW_INST] <= 32)
         ed_select_instrument(e, r[ROW_INST]);        /* a double-click on an instrument number: pick it */
