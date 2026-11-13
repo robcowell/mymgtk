@@ -174,9 +174,8 @@ void start_welcome(void)
                                           "Songs are clips on three voice lanes, notes go in a piano roll, and "
                                           "instruments come from a library of ST sounds. What you save is an "
                                           "ordinary maxYMiser tune.");
-    GtkWidget *b = action(g, "media-playback-start-symbolic", "Start with a Beat",
-                          "A short tune to play with: chords, bass, drums and a lead", G_CALLBACK(on_beat), NULL);
-    gtk_widget_add_css_class(b, "accent");
+    action(g, "media-playback-start-symbolic", "Start with a Beat",
+           "A short tune to play with: chords, bass, drums and a lead", G_CALLBACK(on_beat), NULL);
     action(g, "document-new-symbolic", "Empty Song", "Three empty clips and a lead sound", G_CALLBACK(on_empty), NULL);
     action(g, "document-open-symbolic", "Open a Song…", "A maxYMiser SNDH (.snd)", G_CALLBACK(on_open), NULL);
     action(g, "help-about-symbolic", "Learn the YM", "The ST's sound chip in eight short topics (F1)",
