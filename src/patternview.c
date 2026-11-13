@@ -938,7 +938,6 @@ static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
 
 static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
 {
-    (void)n;
     View *v = data;
     Editor *e = v->e;
     gtk_widget_grab_focus(e->pattern);
@@ -967,6 +966,13 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
                 e->col = c;
             }
         }
+    uint8_t *r = n == 2 ? cursor_row(e) : NULL;
+    if (r && e->track < 3 && (e->col == YC_INST1 || e->col == YC_INST2) && r[ROW_INST] >= 1 && r[ROW_INST] <= 32)
+        ed_select_instrument(e, r[ROW_INST]);        /* a double-click on an instrument number: pick it */
+    else if (r && e->track == 3 && (e->col == DC_SMP1 || e->col == DC_SMP2)) {
+        int smp = r[e->col == DC_SMP1 ? DROW_SAMPLE1 : DROW_SAMPLE2];
+        if (smp >= 1 && smp <= 8) inst_panel_set_sample(smp - 1);   /* (a DMA sample: its DIGIDRUMS slot) */
+    }
     describe_cursor(e);
     gtk_widget_queue_draw(e->pattern);
 }
