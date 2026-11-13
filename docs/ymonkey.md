@@ -63,7 +63,10 @@ song in mymgtk when you want more control.
     - **Chord order:** up, down, or up and down.
     - **Vibrato speed** and the pulse width's **sweep speed**.
   - **Under the Hood** shows what the instrument is in maxYMiser's terms: its fields and sequences.
-  - An instrument made or changed in mymgtk or maxYMiser shows as **Custom**. ymonkey plays it as it is; you
+  - Under the name, **Plays:** says what the instrument plays: square, noise, buzzer, its timer effect (SID,
+    sync-buzzer, PWM, digidrum, FM) and what moves its pitch. It's read from the instrument itself, so it works
+    for any instrument; mymgtk's instrument panel shows the same line.
+  - An instrument made or changed in mymgtk or maxYMiser shows as **Custom**, with that line in the list. ymonkey plays it as it is; you
     can rename it, or replace it with a preset.
 - **The bottom bar** shows how much of what a song can hold this one uses, and the play time. **Shared parts**
   appears when more than one voice plays instruments that use the noise or the buzzer. The YM has only one of

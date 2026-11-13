@@ -8,7 +8,7 @@
 #include "recipe.h"
 #include "ym.h"
 
-static GtkWidget *list, *gk, *namerow, *customlabel, *hoodview, *envarea;
+static GtkWidget *list, *gk, *namerow, *customlabel, *playslabel, *hoodview, *envarea;
 static GtkWidget *kinddrop, *tonesw, *noisesw, *buzzsw, *wavedrop, *attack, *decay, *sustain, *level;
 static GtkWidget *chorddrop, *chordspeed, *vibdepth, *vibdelay, *timerdrop, *timerdepth, *noisepitch, *drop, *digidrop;
 static GtkWidget *grp_sound, *grp_env, *grp_pitch, *grp_timer, *grp_drum;
@@ -151,6 +151,14 @@ static void fill(void)
         gtk_drop_down_set_selected(GTK_DROP_DOWN(tremspeeddrop), cur.tremspeed);
         gtk_drop_down_set_selected(GTK_DROP_DOWN(pwmspeeddrop), cur.pwmspeed);
         show_rows();
+    }
+    gtk_widget_set_visible(playslabel, slot_used(selinst));
+    if (slot_used(selinst)) {
+        char what[200];
+        recipe_summary(ym_song, selinst, what, sizeof what);
+        char *m = g_markup_printf_escaped("<b>Plays:</b> %s", what);
+        gtk_label_set_markup(GTK_LABEL(playslabel), m);
+        g_free(m);
     }
     char *hood = slot_used(selinst) ? recipe_describe(ym_song, selinst) : NULL;
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(hoodview)), hood ? hood : "", -1);
@@ -354,7 +362,7 @@ static GtkWidget *list_row(int i)
     Recipe r;
     int preset;
     const char *sub;
-    char sb[64];
+    char sb[256];
     if (recipe_read(ym_song, i, &r, &preset)) {
         if (preset && strncmp(name, recipe_presets[preset - 1].name, IN_NAMELEN)) {
             g_snprintf(sb, sizeof sb, "From the library: %s", recipe_presets[preset - 1].name);
@@ -365,9 +373,16 @@ static GtkWidget *list_row(int i)
             g_snprintf(sb, sizeof sb, "Designed in ymonkey: %s", recipe_kind_names[r.kind]);
             sub = sb;
         }
+    } else if (slot_used(i)) {
+        /* (what it plays, so a SID or a digidrum made elsewhere shows as one) */
+        char what[200];
+        recipe_summary(ym_song, i, what, sizeof what);
+        g_snprintf(sb, sizeof sb, "Custom: %s", what);
+        sub = sb;
     } else
-        sub = "Custom (from mymgtk)";
+        sub = "Empty";
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub);
+    adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 2);
     GtkWidget *swatch = gtk_drawing_area_new();
     gtk_widget_set_size_request(swatch, 12, 28);
     gtk_widget_set_valign(swatch, GTK_ALIGN_CENTER);
@@ -542,6 +557,13 @@ GtkWidget *sound_view_new(void)
     gtk_widget_add_css_class(customlabel, "dim-label");
     gtk_widget_set_margin_top(customlabel, 12);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g0), customlabel);
+    playslabel = gtk_label_new("");
+    gtk_label_set_wrap(GTK_LABEL(playslabel), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(playslabel), 0);
+    gtk_widget_set_margin_top(playslabel, 10);
+    gtk_widget_set_tooltip_text(playslabel, "What the instrument plays: the sounds its mixer turns on, its timer "
+                                            "effect, and what moves its pitch (Under the Hood has the details)");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g0), playslabel);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g0));
 
     gk = adw_preferences_group_new();

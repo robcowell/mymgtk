@@ -645,6 +645,66 @@ static const char *timer_text(int t)
     }
 }
 
+const char *recipe_timer_effect_name(int t)
+{
+    switch (t & 15) {
+    case 1: return "sync square";
+    case 5: return "SID";
+    case 9: return "pulse width (PWM)";
+    case 0xB: return "sync-buzzer";
+    case 0xC: return "sync-buzzer FM";
+    case 0xD: return "digidrum";
+    case 0xE: return "buzzer FM";
+    case 0xF: return "square FM";
+    default: return "";
+    }
+}
+
+void recipe_summary(const MymSong *s, int inst, char *out, size_t n)
+{
+    const uint8_t *in = s->inst[(inst - 1) & 31];
+    int q = in[IN_SEQ + SEQ_MIX];
+    out[0] = 0;
+    if (!q) { snprintf(out, n, "Silent: no mixer sequence"); return; }
+    int len = s->seq[q][126];
+    if (len < 1) len = 1;
+    if (len > MYM_SEQSTEPS) len = MYM_SEQSTEPS;
+    bool noise = false, square = false, buzz = false, changes = false, timers[16] = { 0 };
+    for (int i = 0; i < len; i++) {
+        uint16_t w = mym_seq_word(s, q, i);
+        noise |= w >> 12 & 1;
+        square |= w >> 8 & 1;
+        buzz |= (w >> 4 & 15) != 0;
+        timers[w & 15] = true;
+        if (i && w != mym_seq_word(s, q, 0)) changes = true;
+    }
+    size_t at = 0;
+#define ADD(...) do { if (at < n) at += (size_t)snprintf(out + at, n - at, __VA_ARGS__); } while (0)
+    int parts = 0;
+    const char *names[3][2] = { { "Square", "square" }, { "Noise", "noise" }, { "Buzzer", "buzzer" } };
+    bool on[3] = { square, noise, buzz };
+    for (int i = 0; i < 3; i++)
+        if (on[i]) {
+            ADD("%s%s", parts ? " + " : "", names[i][parts ? 1 : 0]);
+            parts++;
+        }
+    bool anytimer = false;
+    for (int t = 1; t < 16; t++) anytimer |= timers[t] && recipe_timer_effect_name(t)[0];
+    if (!parts && !anytimer) ADD("Nothing: no square, noise, buzzer or timer effect");
+    if (changes && parts) ADD(" (changing over %d steps)", len);
+    for (int t = 1; t < 16; t++) {
+        if (!timers[t] || !recipe_timer_effect_name(t)[0]) continue;
+        const char *lead = parts++ ? " · timer: " : "Timer: ";
+        if (t == 0xD && in[IN_DIGI]) ADD("%sdigidrum, sample %d", lead, in[IN_DIGI]);
+        else ADD("%s%s", lead, recipe_timer_effect_name(t));
+    }
+    if (in[IN_SEQ + SEQ_ARP] && in[IN_ARP]) ADD(" · arpeggio");
+    if (in[IN_SEQ + SEQ_VIB] && in[IN_VIB]) ADD(" · vibrato");
+    if (in[IN_SEQ + SEQ_FIX] && in[IN_FIXFREQ]) ADD(" · fixed pitch");
+    if (in[IN_SEQ + SEQ_NOISE] && noise && s->seq[in[IN_SEQ + SEQ_NOISE]][126] > 1) ADD(" · noise pitch moves");
+#undef ADD
+}
+
 char *recipe_describe(const MymSong *s, int inst)
 {
     const uint8_t *in = s->inst[(inst - 1) & 31];

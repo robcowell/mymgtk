@@ -82,6 +82,12 @@ bool recipe_uses_noise(const MymSong *s, int inst);
 bool recipe_uses_buzzer(const MymSong *s, int inst);
 int recipe_timer_type(const MymSong *s, int inst);   /* the mixer's first timer effect (0: none) */
 
+/* what an instrument plays, in one line: the sounds its mixer turns on, its timer effects (SID, sync-buzzer,
+ * PWM, digidrum, FM) and what moves its pitch, e.g. "Square · timer: SID". From the instrument itself, so it
+ * works for any instrument, made anywhere */
+void recipe_summary(const MymSong *s, int inst, char *out, size_t n);
+const char *recipe_timer_effect_name(int type);   /* a mixer timer nibble, in words ("" for none) */
+
 /* the instrument in words: its fields and sequences, for "Under the Hood" (free() it) */
 char *recipe_describe(const MymSong *s, int inst);
 

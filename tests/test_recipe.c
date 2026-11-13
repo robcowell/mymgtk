@@ -216,6 +216,30 @@ int main(void)
         }
     }
 
+    /* the one-line summary: what each kind of preset plays */
+    {
+        static const struct { const char *preset, *want; } sums[] = {
+            { "Square Lead", "Square · vibrato" }, { "SID Lead", "Square · timer: SID · vibrato" },
+            { "Buzzer Bass", "Buzzer" }, { "Sync-Buzzer Bass", "Buzzer · timer: sync-buzzer" },
+            { "PWM Lead", "Square · timer: pulse width (PWM)" }, { "Major Chord", "Square · arpeggio" },
+            { "Closed Hi-hat", "Noise" }, { "Kick", "Square + noise (changing over 2 steps) · fixed pitch" },
+            { "Pluck Bass", "Square + noise (changing over 2 steps) · arpeggio" },
+        };
+        for (size_t k = 0; k < sizeof sums / sizeof sums[0]; k++) {
+            int i = 0;
+            while (i < recipe_npresets && strcmp(recipe_presets[i].name, sums[k].preset)) i++;
+            char t[256];
+            recipe_summary(s, i + 1, t, sizeof t);
+            CHECK(!strcmp(t, sums[k].want), "%s sums up as \"%s\" (want \"%s\")", sums[k].preset, t, sums[k].want);
+        }
+        char t[256];
+        for (int i = 0; i < recipe_npresets; i++)
+            if (recipe_presets[i].r.kind == RK_DIGI) {
+                recipe_summary(s, i + 1, t, sizeof t);
+                CHECK(!strncmp(t, "Timer: digidrum, sample ", 24), "%s: \"%s\"", recipe_presets[i].name, t);
+            }
+    }
+
     printf("test_recipe: %s\n", fails ? "FAILED" : "ok");
     mym_free(s);
     mym_free(c);

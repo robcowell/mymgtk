@@ -85,6 +85,7 @@ void ed_changed(Editor *e)
     pattern_view_redraw(e);
     song_view_redraw(e);
     seq_panel_refresh(e);
+    inst_panel_summary_refresh(e);
     ed_refresh_controls(e);
 }
 

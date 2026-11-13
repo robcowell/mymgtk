@@ -77,6 +77,7 @@ GtkWidget *song_view_new(Editor *e);
 void song_view_redraw(Editor *e);
 GtkWidget *inst_column_new(Editor *e);      /* the instrument selector and editor (the right of the screen) */
 void inst_panel_refresh(Editor *e);
+void inst_panel_summary_refresh(Editor *e);    /* the "Plays:" line, after any edit */
 GtkWidget *inst_selector_new(Editor *e);    /* (its top: names and banks) */
 int inst_panel_sample(void);                /* the DIGIDRUMS sample slot (0..7) */
 void inst_panel_set_sample(int i);

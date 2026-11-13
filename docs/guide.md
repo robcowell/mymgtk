@@ -43,7 +43,9 @@ It started from maxYMiser's screen and has been modernised where that helps:
   paste or clear the instrument (its settings and sequence numbers; the sequences themselves stay where they are). Under it the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
   look at the sequence, click to show it in the SEQUENCE EDITOR, double-click to edit it there, right-click to copy, paste or clear the sequence (pasting on
-  none takes the first unused sequence), N for the first unused), its parameters,
+  none takes the first unused sequence), N for the first unused), a **Plays:** line decoding what it plays (the
+  square, noise and buzzer its mixer sequence turns on, its timer effect — SID, sync-buzzer, PWM, digidrum, FM —
+  and its arpeggio, vibrato or fixed pitch), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed; double-click one to load a sample into it, right-click
   one, or anywhere in DIGIDRUMS, to copy, paste, clear, trim the silence from the ends of, or reverse its sample) and the SEQUENCE
   EDITOR (right-click a step to insert a step there, a copy of it, or delete it: as Insert and Delete).

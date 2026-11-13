@@ -7,6 +7,7 @@
 #include "edit.h"
 #include "format.h"
 #include "ice.h"
+#include "recipe.h"
 #include "palette.h"
 #include "ui.h"
 #include "widgets.h"
@@ -199,7 +200,7 @@ static const char *SEQTIP[SEQ_KINDS] = {
     "Vibrato sequence: YM period offsets", "Mixer sequence: $NSBT (noise, square, buzzer, timer effect)",
     "Noise sequence: $00-$1F", "Fixed frequency sequence: YM periods ($FFFF: the note)",
     "Timer sequence: the timer effect's steps", "PWM sequence: added to the pulse width"};
-static GtkWidget *matrix[6][3], *seqf[SEQ_KINDS], *param[9], *digi_sample, *rate, *ratehz;
+static GtkWidget *matrix[6][3], *seqf[SEQ_KINDS], *param[9], *digi_sample, *rate, *ratehz, *summary;
 
 static void byte_changed(GtkWidget *w, int v, gpointer data)
 {
@@ -898,6 +899,20 @@ void ed_select_instrument(Editor *e, int n)
         ed_status(e, "No instrument: new notes don't retrigger the sound");
 }
 
+void inst_panel_summary_refresh(Editor *e)
+{
+    if (!summary) return;
+    int cur = e->song->state[ST_CURINST];
+    char t[256] = "";
+    if (cur >= 1) {
+        recipe_summary(e->song, cur, t, sizeof t);
+        char *m = g_markup_printf_escaped("<b>Plays:</b> %s", t);
+        gtk_label_set_markup(GTK_LABEL(summary), m);
+        g_free(m);
+    } else
+        gtk_label_set_text(GTK_LABEL(summary), "");
+}
+
 void inst_panel_refresh(Editor *e)
 {
     MymSong *s = e->song;
@@ -942,6 +957,7 @@ void inst_panel_refresh(Editor *e)
         gtk_widget_set_tooltip_text(seqf[k], t->str);
         g_string_free(t, TRUE);
     }
+    inst_panel_summary_refresh(e);
     static const int OFF[9] = {IN_VOLUME, IN_SEQSPEED, IN_FREQRES, IN_BUZZWAVE, IN_STARTSYNC, IN_DETCOARSE,
                                IN_DETFINE, IN_PULSEWIDTH, IN_DIGI};
     for (int i = 0; i < 9; i++) {
@@ -1060,6 +1076,14 @@ GtkWidget *inst_column_new(Editor *e)
     gtk_label_set_xalign(GTK_LABEL(sh), 0);
     gtk_grid_attach(GTK_GRID(grid), sh, 0, 0, SEQ_KINDS, 1);
     gtk_box_append(GTK_BOX(col), grid);
+    /* what it plays, decoded from the mixer sequence (its timer effect isn't otherwise shown) */
+    summary = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(summary), 0);
+    gtk_label_set_wrap(GTK_LABEL(summary), TRUE);
+    gtk_widget_set_margin_top(summary, 4);
+    gtk_widget_set_tooltip_text(summary, "What the instrument plays, read from its mixer sequence ($NSBT: noise, "
+                                         "square, buzzer, timer effect) and its pitch sequences");
+    gtk_box_append(GTK_BOX(col), summary);
 
     /* below: the parameters and DIGIDRUMS on the left, DigiSample/Rate and the SEQUENCE EDITOR on the right */
     GtkWidget *low = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
