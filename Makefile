@@ -41,7 +41,7 @@ src/replay_bin.c: data/replay/MYM_REPL-1.67.bin tools/bin2c.py
 $(DATA): %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h src/midi.h
+$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h src/midi.h src/palette.h
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) $(ALSA_CFLAGS) -Isrc -c -o $@ $<
 
 src/engine/player.o: src/engine/player.c src/engine/player.h src/engine/st.h src/format.h src/model.h

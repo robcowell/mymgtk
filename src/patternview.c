@@ -5,6 +5,7 @@
 
 #include "edit.h"
 #include "engine/player.h"
+#include "palette.h"
 #include "ui.h"
 
 #define GUTTER 3            /* row numbers */
@@ -44,27 +45,7 @@ int ed_current_pattern(Editor *e, int track) { return e->song->state[ST_CURPATT 
  * The channels have their own palette, dark as a tracker's (and as maxYMiser's blue screen), in light and dark
  * themes alike: each field its colour, empty fields dimmed, bands on beats and bars, the cursor's row as a bar
  * (red while recording), the row playing in amber. */
-typedef struct { double r, g, b; } Rgb;
-#define HEX(h) {((h) >> 16 & 255) / 255.0, ((h) >> 8 & 255) / 255.0, ((h) & 255) / 255.0}
-static const Rgb C_BG = HEX(0x111827), C_BEAT = HEX(0x172036), C_BAR = HEX(0x1E2B47), C_GUTTER = HEX(0x0C1220),
-                 C_SEP = HEX(0x2B3A5C), C_HEAD = HEX(0x22314F), C_HEAD_MUTED = HEX(0x4A2232),
-                 C_ROWNUM = HEX(0x5C6B8C), C_ROWNUM_BEAT = HEX(0xB8C8E8), C_CURSOR_ROW = HEX(0x3D6FB8),
-                 C_RECORD_ROW = HEX(0xA8423A), C_PLAY_ROW = HEX(0xE8A33D), C_BLOCK = HEX(0xC9A227);
-/* field colours, as markup */
-#define F_NOTE "#EAF2FF"
-#define F_OFF "#FF7A7A"
-#define F_INST "#8FE36A"
-#define F_VOL "#FFC562"
-#define F_FX "#FF8AD8"
-#define F_FXV "#C7A8FF"
-#define F_DIM "#3A4766"
-
-static void fill(cairo_t *cr, Rgb c, double a, double x, double y, double w, double h)
-{
-    cairo_set_source_rgba(cr, c.r, c.g, c.b, a);
-    cairo_rectangle(cr, x, y, w, h);
-    cairo_fill(cr);
-}
+#define fill palette_fill
 
 /* a row of a track as maxYMiser shows it, "C-4 05 - S07 000" ("---" no note, a blank instrument, "-" no volume,
  * "000" no effect), as Pango markup with each field in its colour */
@@ -149,7 +130,7 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             fill(cr, C_PLAY_ROW, row == e->row ? 0.45 : 0.32, 0, y, w, ch);
         char num[4];
         g_snprintf(num, 4, "%02X", row);
-        const Rgb *nc = row == e->row ? &(Rgb)HEX(0xFFFFFF) : row % 4 == 0 ? &C_ROWNUM_BEAT : &C_ROWNUM;
+        const Rgb *nc = row == e->row ? &C_WHITE : row % 4 == 0 ? &C_ROWNUM_BEAT : &C_ROWNUM;
         cairo_set_source_rgb(cr, nc->r, nc->g, nc->b);
         pango_layout_set_attributes(lay, NULL);      /* (set_text alone keeps the last markup's colours) */
         pango_layout_set_text(lay, num, -1);

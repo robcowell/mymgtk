@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "edit.h"
+#include "palette.h"
 #include "ui.h"
 
 typedef struct {
@@ -12,14 +13,18 @@ typedef struct {
     int digit;              /* 0: the next hex digit is the high one */
 } SongView;
 
-static const char *cell_text(uint8_t p, char buf[3])
+/* a song list cell, as markup: a pattern number, or a preset (-- empty, == note-off, <> jam loop) */
+static void cell_markup(uint8_t p, bool inside, char *out, size_t size)
 {
-    if (p == MYM_PAT_EMPTY) return "--";
-    if (p == MYM_PAT_NOTEOFF) return "==";
-    if (p == MYM_PAT_LOOP) return "<>";
-    if (p >= MYM_REAL_PATTERNS) return "..";
-    g_snprintf(buf, 3, "%02X", p);
-    return buf;
+    const char *col = !inside ? F_DIM : p == MYM_PAT_EMPTY ? F_FAINT : p == MYM_PAT_NOTEOFF ? F_OFF :
+                      p == MYM_PAT_LOOP ? F_FX : p >= MYM_REAL_PATTERNS ? F_DIM : F_NOTE;
+    char t[3];
+    if (p == MYM_PAT_EMPTY) g_strlcpy(t, "--", 3);
+    else if (p == MYM_PAT_NOTEOFF) g_strlcpy(t, "==", 3);
+    else if (p == MYM_PAT_LOOP) g_strlcpy(t, "<>", 3);
+    else if (p >= MYM_REAL_PATTERNS) g_strlcpy(t, "..", 3);
+    else g_snprintf(t, 3, "%02X", p);
+    g_snprintf(out, size, "<span foreground='%s'>%s</span>", col, p == MYM_PAT_LOOP ? "&lt;&gt;" : t);
 }
 
 static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
@@ -27,49 +32,52 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     SongView *v = data;
     Editor *e = v->e;
     MymSong *s = e->song;
-    GdkRGBA fg;
-    gtk_widget_get_color(GTK_WIDGET(area), &fg);
     PangoLayout *lay = gtk_widget_create_pango_layout(GTK_WIDGET(area), NULL);
     pango_layout_set_font_description(lay, v->font);
     int visible = h / v->ch;
     int top = MAX(0, e->songpos - visible / 2);
     int len = s->length ? s->length : 256;
+    palette_fill(cr, C_BG, 1, 0, 0, w, h);
+    palette_fill(cr, C_GUTTER, 1, 0, 0, v->cw * 3.5, h);
     for (int i = 0; i < visible + 1; i++) {
         int pos = top + i;
         if (pos >= MYM_SONGLEN)
             break;
         int y = i * v->ch;
-        gboolean inside = pos < len;
-        if (pos == e->songpos) {
-            cairo_set_source_rgba(cr, 0.30, 0.55, 0.95, gtk_widget_has_focus(GTK_WIDGET(area)) ? 0.45 : 0.25);
-            cairo_rectangle(cr, 0, y, w, v->ch);
-            cairo_fill(cr);
-        }
-        if (e->song_count && pos >= e->song_first && pos < e->song_first + e->song_count) {
-            cairo_set_source_rgba(cr, 0.95, 0.70, 0.25, 0.30);
-            cairo_rectangle(cr, 0, y, w, v->ch);
-            cairo_fill(cr);
-        }
-        char text[64], c[4][3];
-        g_snprintf(text, sizeof text, "%02X%c %s %s %s %s", pos, pos == s->repeat ? '>' : ' ',
-                   cell_text(s->songlist[pos][0], c[0]), cell_text(s->songlist[pos][1], c[1]),
-                   cell_text(s->songlist[pos][2], c[2]), cell_text(s->songlist[pos][3], c[3]));
-        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, inside ? 0.92 : 0.30);
-        pango_layout_set_text(lay, text, -1);
+        bool inside = pos < len;
+        if (pos == e->songpos)                   /* the song position: the cursor bar */
+            palette_fill(cr, C_CURSOR_ROW, gtk_widget_has_focus(GTK_WIDGET(area)) ? 0.85 : 0.55, 0, y, w, v->ch);
+        else if (pos % 4 == 0 && inside)
+            palette_fill(cr, C_BEAT, 1, v->cw * 3.5, y, w, v->ch);
+        if (e->playing && pos == e->play_pos)
+            palette_fill(cr, C_PLAY_ROW, 0.32, 0, y, w, v->ch);
+        if (e->song_count && pos >= e->song_first && pos < e->song_first + e->song_count)
+            palette_fill(cr, C_BLOCK, 0.30, 0, y, w, v->ch);
+        char text[400], c[4][64];
+        for (int t = 0; t < 4; t++) cell_markup(s->songlist[pos][t], inside, c[t], sizeof c[t]);
+        g_snprintf(text, sizeof text, "<span foreground='%s'>%02X</span><span foreground='%s'>%s</span> %s %s %s %s",
+                   pos == e->songpos ? "#FFFFFF" : inside ? F_TEXT : F_DIM, pos, F_VOL, pos == s->repeat ? "&gt;" : " ",
+                   c[0], c[1], c[2], c[3]);
+        pango_layout_set_markup(lay, text, -1);
         cairo_move_to(cr, v->cw * 0.5, y);
         pango_cairo_show_layout(cr, lay);
         if (pos == len - 1) {                                 /* the song's end */
-            cairo_set_source_rgba(cr, 0.95, 0.45, 0.45, 0.8);
-            cairo_move_to(cr, 0, y + v->ch - 0.5);
-            cairo_line_to(cr, w, y + v->ch - 0.5);
+            cairo_set_source_rgba(cr, 1.0, 0.48, 0.48, 0.9);
+            cairo_set_line_width(cr, 1.5);
+            cairo_move_to(cr, 0, y + v->ch - 0.75);
+            cairo_line_to(cr, w, y + v->ch - 0.75);
             cairo_stroke(cr);
         }
     }
     /* the cursor cell */
     int y = (e->songpos - top) * v->ch;
     double x = v->cw * (0.5 + 4 + 3 * e->songtrack);
-    cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
     cairo_rectangle(cr, x - 1, y, v->cw * 2 + 2, v->ch);
+    cairo_fill(cr);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.95);
+    cairo_set_line_width(cr, 1.5);
+    cairo_rectangle(cr, x - 1, y + 0.5, v->cw * 2 + 2, v->ch - 1);
     cairo_stroke(cr);
     g_object_unref(lay);
 }

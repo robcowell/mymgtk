@@ -7,6 +7,7 @@
 #include "edit.h"
 #include "format.h"
 #include "ice.h"
+#include "palette.h"
 #include "ui.h"
 #include "widgets.h"
 
@@ -137,8 +138,7 @@ static void seq_draw(GtkDrawingArea *a, cairo_t *cr, int w, int h, gpointer data
     (void)data;
     MymSong *s = E->song;
     int sq = cur_seq(), len = mym_seq_length(s, sq), rep = mym_seq_repeat(s, sq);
-    GdkRGBA fg;
-    gtk_widget_get_color(GTK_WIDGET(a), &fg);
+    gboolean focus = gtk_widget_has_focus(GTK_WIDGET(a));
     PangoLayout *lay = gtk_widget_create_pango_layout(GTK_WIDGET(a), NULL);
     PangoFontDescription *f = pango_font_description_from_string("Monospace 10");
     pango_layout_set_font_description(lay, f);
@@ -146,28 +146,41 @@ static void seq_draw(GtkDrawingArea *a, cairo_t *cr, int w, int h, gpointer data
     int cw, ch;
     pango_layout_get_pixel_size(lay, &cw, &ch);
     seqch = ch;
+    palette_fill(cr, C_BG, 1, 0, 0, w, h);
+    palette_fill(cr, C_GUTTER, 1, 0, 0, cw * 3 + 4, h);
     int visible = h / ch, top = MAX(0, seqrow - visible / 2);
     for (int i = 0; i < visible + 1; i++) {
         int step = top + i;
         if (step >= MYM_SEQSTEPS)
             break;
         int y = i * ch;
-        if (step == seqrow) {
-            cairo_set_source_rgba(cr, 0.30, 0.55, 0.95, gtk_widget_has_focus(GTK_WIDGET(a)) ? 0.45 : 0.22);
-            cairo_rectangle(cr, 0, y, w, ch);
-            cairo_fill(cr);
-        }
-        char t[16];
-        g_snprintf(t, sizeof t, "%02X%c%04X", step, step == rep ? '>' : ' ', mym_seq_word(s, sq, step));
-        cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, step < len ? 0.92 : 0.35);
-        pango_layout_set_text(lay, t, -1);
+        if (step == seqrow)                      /* the step: the cursor bar */
+            palette_fill(cr, C_CURSOR_ROW, focus ? 0.85 : 0.45, 0, y, w, ch);
+        else if (step == rep && step < len)
+            palette_fill(cr, C_BEAT, 1, cw * 3 + 4, y, w, ch);
+        char t[200];
+        g_snprintf(t, sizeof t, "<span foreground='%s'>%02X</span><span foreground='%s'>%s</span><span foreground='%s'>%04X</span>",
+                   step == seqrow ? "#FFFFFF" : step < len ? F_TEXT : F_DIM, step, F_VOL, step == rep ? "&gt;" : " ",
+                   step < len ? F_FXV : F_DIM, mym_seq_word(s, sq, step));
+        pango_layout_set_markup(lay, t, -1);
         cairo_move_to(cr, 4, y);
         pango_cairo_show_layout(cr, lay);
+        if (step == len - 1) {                   /* the sequence's end */
+            cairo_set_source_rgba(cr, 1.0, 0.48, 0.48, 0.9);
+            cairo_set_line_width(cr, 1.5);
+            cairo_move_to(cr, 0, y + ch - 0.75);
+            cairo_line_to(cr, w, y + ch - 0.75);
+            cairo_stroke(cr);
+        }
     }
-    if (gtk_widget_has_focus(GTK_WIDGET(a))) {
+    if (focus) {
         int y = (seqrow - top) * ch;
-        cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
+        cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
         cairo_rectangle(cr, 4 + (3 + seqdigit) * cw - 1, y, cw + 2, ch);
+        cairo_fill(cr);
+        cairo_set_source_rgba(cr, 1, 1, 1, 0.95);
+        cairo_set_line_width(cr, 1.5);
+        cairo_rectangle(cr, 4 + (3 + seqdigit) * cw - 1, y + 0.5, cw + 2, ch - 1);
         cairo_stroke(cr);
     }
     pango_font_description_free(f);

@@ -425,10 +425,44 @@ static gboolean screenshot(gpointer data)
     return G_SOURCE_REMOVE;
 }
 
+/* the window in mymgtk's palette (palette.h): libadwaita's colours set to it, maxYMiser-like bevelled buttons,
+ * hex fields as dark wells with amber digits, frames titled in light blue */
 static const char *CSS =
-    ".hexfield { min-height: 0; padding: 0 3px; min-width: 0; }"
-    ".inst-names row { min-height: 0; padding: 1px 0; }"
-    "frame > label { margin: 0 4px; }";
+    "@define-color window_bg_color #0f1626; @define-color window_fg_color #cfe0ff;"
+    "@define-color view_bg_color #0c1220; @define-color view_fg_color #eaf2ff;"
+    "@define-color headerbar_bg_color #172036; @define-color headerbar_fg_color #cfe0ff;"
+    "@define-color headerbar_backdrop_color #131b2e; @define-color headerbar_shade_color rgba(0,0,0,0.4);"
+    "@define-color popover_bg_color #172036; @define-color popover_fg_color #cfe0ff;"
+    "@define-color dialog_bg_color #172036; @define-color dialog_fg_color #cfe0ff;"
+    "@define-color card_bg_color #141d31; @define-color card_fg_color #cfe0ff;"
+    "@define-color accent_bg_color #3d6fb8; @define-color accent_fg_color #ffffff; @define-color accent_color #8ab6ff;"
+    "@define-color destructive_bg_color #a8423a; @define-color destructive_fg_color #ffffff;"
+    "@define-color destructive_color #ff7a7a; @define-color borders #2b3a5c;"
+    "frame { border: 1px solid #2b3a5c; border-radius: 6px; background-color: #141d31; }"
+    "frame > label, .caption-heading { color: #8ab6ff; font-weight: bold; }"
+    "frame > label { margin: 0 4px; }"
+    ".caption { color: #9fb2d6; }"
+    "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close) {"
+    "  background-image: linear-gradient(to bottom, #2a3c61, #1f2d4a); color: #dbe8ff;"
+    "  border: 1px solid #3a4d76; border-bottom-color: #121a2c; box-shadow: inset 0 1px rgba(255,255,255,0.08);"
+    "  font-weight: bold; }"
+    "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):hover { background-image: linear-gradient(to bottom, #34497a, #263859); }"
+    "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):active, button:checked {"
+    "  background-image: none; background-color: #3d6fb8; color: #ffffff; }"
+    "button.destructive-action { background-image: none; background-color: #a8423a; color: #ffffff; }"
+    "headerbar button { font-weight: bold; }"
+    "windowcontrols button { background-image: none; border: none; box-shadow: none; }"
+    ".hexfield { min-height: 0; padding: 0 3px; min-width: 0; background-color: #0c1220; color: #ffc562;"
+    "  border: 1px solid #2b3a5c; border-radius: 3px; font-family: monospace; }"
+    ".hexfield:focus-within { border-color: #8ab6ff; box-shadow: 0 0 0 1px #3d6fb8; }"
+    "entry { background-color: #0c1220; border: 1px solid #2b3a5c; }"
+    "checkbutton check { background-color: #0c1220; border: 1px solid #3a4d76; }"
+    "checkbutton check:checked { background-color: #3d6fb8; border-color: #8ab6ff; color: #ffffff; }"
+    ".inst-names { background-color: #0c1220; }"
+    ".inst-names row { min-height: 0; padding: 1px 0; color: #eaf2ff; }"
+    ".inst-names row:selected { background-color: #3d6fb8; color: #ffffff; }"
+    "dropdown > button { font-weight: normal; }"
+    "textview, textview text { background-color: #0c1220; color: #cfe0ff; }";
 
 /* ---------------------------------------------------------------- the example songs (examples/README.md) */
 /* MYMGTK_EXAMPLES, else examples/ beside the program, else the installed data folder */
@@ -524,6 +558,7 @@ static void activate(GtkApplication *app, gpointer data)
         gtk_window_present(GTK_WINDOW(e->window));
         return;
     }
+    adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css, CSS);
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),

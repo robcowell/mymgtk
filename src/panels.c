@@ -168,7 +168,7 @@ static GtkWidget *help_panel(void)
     help_text = gtk_text_view_new();
     gtk_text_view_set_editable(GTK_TEXT_VIEW(help_text), FALSE);
     gtk_text_view_set_monospace(GTK_TEXT_VIEW(help_text), TRUE);
-    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(help_text), GTK_WRAP_WORD);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(help_text), GTK_WRAP_NONE);   /* (columns kept: it scrolls sideways) */
     for (int i = 0; i < 5; i++) {
         GtkWidget *t = gtk_toggle_button_new_with_label(L[i]);
         if (first)
