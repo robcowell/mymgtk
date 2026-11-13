@@ -40,23 +40,52 @@ static int track_x(int t)
 
 int ed_current_pattern(Editor *e, int track) { return e->song->state[ST_CURPATT + track]; }
 
-/* the text of a row of a track, as maxYMiser shows it: "C-4 05 - S07 000" ("---" no note, a blank
- * instrument, "-" no volume, "000" no effect) */
-static void row_text(const uint8_t *r, int track, char *out)
+/* ---------------------------------------------------------------- colours
+ * The channels have their own palette, dark as a tracker's (and as maxYMiser's blue screen), in light and dark
+ * themes alike: each field its colour, empty fields dimmed, bands on beats and bars, the cursor's row as a bar
+ * (red while recording), the row playing in amber. */
+typedef struct { double r, g, b; } Rgb;
+#define HEX(h) {((h) >> 16 & 255) / 255.0, ((h) >> 8 & 255) / 255.0, ((h) & 255) / 255.0}
+static const Rgb C_BG = HEX(0x111827), C_BEAT = HEX(0x172036), C_BAR = HEX(0x1E2B47), C_GUTTER = HEX(0x0C1220),
+                 C_SEP = HEX(0x2B3A5C), C_HEAD = HEX(0x22314F), C_HEAD_MUTED = HEX(0x4A2232),
+                 C_ROWNUM = HEX(0x5C6B8C), C_ROWNUM_BEAT = HEX(0xB8C8E8), C_CURSOR_ROW = HEX(0x3D6FB8),
+                 C_RECORD_ROW = HEX(0xA8423A), C_PLAY_ROW = HEX(0xE8A33D), C_BLOCK = HEX(0xC9A227);
+/* field colours, as markup */
+#define F_NOTE "#EAF2FF"
+#define F_OFF "#FF7A7A"
+#define F_INST "#8FE36A"
+#define F_VOL "#FFC562"
+#define F_FX "#FF8AD8"
+#define F_FXV "#C7A8FF"
+#define F_DIM "#3A4766"
+
+static void fill(cairo_t *cr, Rgb c, double a, double x, double y, double w, double h)
+{
+    cairo_set_source_rgba(cr, c.r, c.g, c.b, a);
+    cairo_rectangle(cr, x, y, w, h);
+    cairo_fill(cr);
+}
+
+/* a row of a track as maxYMiser shows it, "C-4 05 - S07 000" ("---" no note, a blank instrument, "-" no volume,
+ * "000" no effect), as Pango markup with each field in its colour */
+static void row_markup(const uint8_t *r, int track, char *out, size_t size)
 {
     char n[4], n2[4];
+#define NOTE_COL(x) ((x) == MYM_NOTE_OFF ? F_OFF : (x) ? F_NOTE : F_DIM)
     if (track < MYM_YM_TRACKS) {
         mym_note_text(r[ROW_NOTE], n);
-        char inst[3] = "  ", vol[2] = "-", f1[4] = "000", f2[4] = "000";
-        if (r[ROW_INST])
-            g_snprintf(inst, 3, "%02X", r[ROW_INST]);
-        if (r[ROW_VOL])
-            g_snprintf(vol, 2, "%X", r[ROW_VOL] & 0x0F);
-        if (r[ROW_FX1])
-            g_snprintf(f1, 4, "%c%02X", mym_fx_char(r[ROW_FX1]), r[ROW_FX1V]);
-        if (r[ROW_FX2])
-            g_snprintf(f2, 4, "%c%02X", mym_fx_char(r[ROW_FX2]), r[ROW_FX2V]);
-        g_snprintf(out, 17, "%s %s %s %s %s", n, inst, vol, f1, f2);
+        char inst[3] = "--", vol[2] = "-", f1[4] = "000", f2[4] = "000";
+        if (r[ROW_INST]) g_snprintf(inst, 3, "%02X", r[ROW_INST]);
+        if (r[ROW_VOL]) g_snprintf(vol, 2, "%X", r[ROW_VOL] & 0x0F);
+        if (r[ROW_FX1]) g_snprintf(f1, 4, "%c%02X", mym_fx_char(r[ROW_FX1]), r[ROW_FX1V]);
+        if (r[ROW_FX2]) g_snprintf(f2, 4, "%c%02X", mym_fx_char(r[ROW_FX2]), r[ROW_FX2V]);
+        g_snprintf(out, size,
+                   "<span foreground='%s'>%s</span> <span foreground='%s'>%s</span> <span foreground='%s'>%s</span> "
+                   "<span foreground='%s'>%c</span><span foreground='%s'>%s</span> "
+                   "<span foreground='%s'>%c</span><span foreground='%s'>%s</span>",
+                   NOTE_COL(r[ROW_NOTE]), n, r[ROW_INST] ? F_INST : F_DIM, inst, r[ROW_VOL] ? F_VOL : F_DIM, vol,
+                   r[ROW_FX1] ? F_FX : F_DIM, f1[0], r[ROW_FX1] ? F_FXV : F_DIM, f1 + 1,
+                   r[ROW_FX2] ? F_FX : F_DIM, f2[0], r[ROW_FX2] ? F_FXV : F_DIM, f2 + 1);
     } else {
         mym_note_text(r[DROW_NOTE1], n);
         mym_note_text(r[DROW_NOTE2], n2);
@@ -64,105 +93,106 @@ static void row_text(const uint8_t *r, int track, char *out)
         char s2 = r[DROW_SAMPLE2] ? '0' + (r[DROW_SAMPLE2] & 0xF) : '-';
         char v1 = r[DROW_VOL1] ? "0123456789ABCDEF"[r[DROW_VOL1] & 0xF] : '-';
         char v2 = r[DROW_VOL2] ? "0123456789ABCDEF"[r[DROW_VOL2] & 0xF] : '-';
-        g_snprintf(out, 16, "%s %c %c %s %c %c", n, s1, v1, n2, s2, v2);
+        g_snprintf(out, size,
+                   "<span foreground='%s'>%s</span> <span foreground='%s'>%c</span> <span foreground='%s'>%c</span> "
+                   "<span foreground='%s'>%s</span> <span foreground='%s'>%c</span> <span foreground='%s'>%c</span>",
+                   NOTE_COL(r[DROW_NOTE1]), n, r[DROW_SAMPLE1] ? F_INST : F_DIM, s1, r[DROW_VOL1] ? F_VOL : F_DIM, v1,
+                   NOTE_COL(r[DROW_NOTE2]), n2, r[DROW_SAMPLE2] ? F_INST : F_DIM, s2, r[DROW_VOL2] ? F_VOL : F_DIM, v2);
     }
+#undef NOTE_COL
 }
 
 /* ---------------------------------------------------------------- drawing */
-static void set_rgb(cairo_t *cr, double r, double g, double b, double a) { cairo_set_source_rgba(cr, r, g, b, a); }
-
 static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
 {
+    (void)area;
     View *v = data;
     Editor *e = v->e;
     MymSong *s = e->song;
-    GdkRGBA fg;
-    gtk_widget_get_color(GTK_WIDGET(area), &fg);
     PangoLayout *lay = gtk_widget_create_pango_layout(GTK_WIDGET(area), NULL);
     pango_layout_set_font_description(lay, v->font);
-    int ntracks = ed_shown_tracks(e);
-    /* the headers: CHAN n and the pattern it shows */
+    int ntracks = ed_shown_tracks(e), cw = v->cw, ch = v->ch;
+    fill(cr, C_BG, 1, 0, 0, w, h);
+    fill(cr, C_GUTTER, 1, 0, 0, (GUTTER + GAP / 2.0) * cw, h);
+    /* the headers: CHAN n and the pattern it shows (red when the channel is muted) */
     for (int t = 0; t < ntracks; t++) {
         int p = ed_current_pattern(e, t);
-        char head[40];
-        if (p < MYM_REAL_PATTERNS)
-            g_snprintf(head, sizeof head, "%-*s%02X", track_chars(t) - 2, t < 3 ? (t == 0 ? "CHAN 1" : t == 1 ? "CHAN 2" : "CHAN 3") : "STe DMA", p);
-        else
-            g_snprintf(head, sizeof head, "%-*s%s", track_chars(t) - 2, t < 3 ? (t == 0 ? "CHAN 1" : t == 1 ? "CHAN 2" : "CHAN 3") : "STe DMA",
-                       p == MYM_PAT_NOTEOFF ? "==" : p == MYM_PAT_LOOP ? "<>" : "--");
-        set_rgb(cr, fg.red, fg.green, fg.blue, 0.10);
-        cairo_rectangle(cr, track_x(t) * v->cw - 2, 0, track_chars(t) * v->cw + 4, v->ch);
-        cairo_fill(cr);
-        set_rgb(cr, fg.red, fg.green, fg.blue, 0.95);
-        pango_layout_set_text(lay, head, -1);
-        cairo_move_to(cr, track_x(t) * v->cw, 0);
+        gboolean muted = t < 3 ? (s->state[ST_MUTES] >> t) & 1 : (s->state[ST_MUTES] & 0x18) == 0x18;
+        const char *name = t == 0 ? "CHAN 1" : t == 1 ? "CHAN 2" : t == 2 ? "CHAN 3" : "STe DMA";
+        char num[3];
+        if (p < MYM_REAL_PATTERNS) g_snprintf(num, 3, "%02X", p);
+        else g_strlcpy(num, p == MYM_PAT_NOTEOFF ? "==" : p == MYM_PAT_LOOP ? "<>" : "--", 3);
+        fill(cr, muted ? C_HEAD_MUTED : C_HEAD, 1, track_x(t) * cw - GAP / 2.0 * cw, 0, (track_chars(t) + GAP) * cw, ch);
+        char head[160];
+        g_snprintf(head, sizeof head, "<span foreground='#CFE0FF' weight='bold'>%-*s</span><span foreground='%s'>%s</span>",
+                   track_chars(t) - 2, name, muted ? F_OFF : F_VOL, num);
+        pango_layout_set_markup(lay, head, -1);
+        cairo_move_to(cr, track_x(t) * cw, 0);
         pango_cairo_show_layout(cr, lay);
     }
-    cairo_translate(cr, 0, HEAD * v->ch);
-    h -= HEAD * v->ch;
-    int visible = h / v->ch;
+    cairo_translate(cr, 0, HEAD * ch);
+    h -= HEAD * ch;
+    int visible = h / ch;
     int top = e->row - visible / 2;              /* the cursor row stays in the middle */
-    int cury = (e->row - top) * v->ch;
-    /* the cursor line */
-    set_rgb(cr, 0.30, 0.55, 0.95, e->edit ? 0.45 : 0.22);
-    cairo_rectangle(cr, 0, cury, w, v->ch);
-    cairo_fill(cr);
+    int cury = (e->row - top) * ch;
     for (int i = 0; i < visible + 1; i++) {
         int row = top + i;
         if (row < 0 || row >= MYM_ROWS)
             continue;
-        int y = i * v->ch;
-        if (row % 16 == 0)
-            set_rgb(cr, fg.red, fg.green, fg.blue, 0.10);
-        else if (row % 4 == 0)
-            set_rgb(cr, fg.red, fg.green, fg.blue, 0.05);
-        else
-            set_rgb(cr, 0, 0, 0, 0);
-        cairo_rectangle(cr, 0, y, w, v->ch);
-        cairo_fill(cr);
-        if (e->playing && row == e->play_row && e->play_pos == e->songpos) {   /* the row playing */
-            set_rgb(cr, 0.95, 0.75, 0.30, 0.30);
-            cairo_rectangle(cr, 0, y, w, v->ch);
-            cairo_fill(cr);
-        }
+        int y = i * ch;
+        double x0 = (GUTTER + GAP / 2.0) * cw;
+        if (row % 16 == 0) fill(cr, C_BAR, 1, x0, y, w - x0, ch);
+        else if (row % 4 == 0) fill(cr, C_BEAT, 1, x0, y, w - x0, ch);
+        if (row == e->row)                       /* the cursor's row: blue, red while recording */
+            fill(cr, e->edit ? C_RECORD_ROW : C_CURSOR_ROW, 0.85, 0, y, w, ch);
+        if (e->playing && row == e->play_row && e->play_pos == e->songpos)
+            fill(cr, C_PLAY_ROW, row == e->row ? 0.45 : 0.32, 0, y, w, ch);
         char num[4];
         g_snprintf(num, 4, "%02X", row);
-        set_rgb(cr, fg.red, fg.green, fg.blue, row % 4 == 0 ? 0.9 : 0.5);
+        const Rgb *nc = row == e->row ? &(Rgb)HEX(0xFFFFFF) : row % 4 == 0 ? &C_ROWNUM_BEAT : &C_ROWNUM;
+        cairo_set_source_rgb(cr, nc->r, nc->g, nc->b);
+        pango_layout_set_attributes(lay, NULL);      /* (set_text alone keeps the last markup's colours) */
         pango_layout_set_text(lay, num, -1);
-        cairo_move_to(cr, v->cw * 0.5, y);
+        cairo_move_to(cr, cw * 0.5, y);
         pango_cairo_show_layout(cr, lay);
         for (int t = 0; t < ntracks; t++) {
             int p = ed_current_pattern(e, t);
-            int x = track_x(t) * v->cw;
-            gboolean muted = (s->state[ST_MUTES] >> t) & 1;
+            int x = track_x(t) * cw;
+            gboolean muted = t < 3 ? (s->state[ST_MUTES] >> t) & 1 : (s->state[ST_MUTES] & 0x18) == 0x18;
             int bits = t < 3 ? 1 << t : 0x18;          /* (the block: its tracks, first..last; 4.4) */
-            gboolean marked = (e->blk_mask & bits) && row >= e->blk_first && row <= e->blk_last;
-            if (marked) {
-                set_rgb(cr, 0.95, 0.70, 0.25, 0.30);
-                cairo_rectangle(cr, x, y, track_chars(t) * v->cw, v->ch);
-                cairo_fill(cr);
-            }
+            if ((e->blk_mask & bits) && row >= e->blk_first && row <= e->blk_last)
+                fill(cr, C_BLOCK, 0.30, x - 2, y, track_chars(t) * cw + 4, ch);
             if (p >= MYM_REAL_PATTERNS)
                 continue;
-            char text[24];
-            row_text(mym_row(s, p, row), t, text);
-            set_rgb(cr, fg.red, fg.green, fg.blue, muted ? 0.35 : 0.92);
-            pango_layout_set_text(lay, text, -1);
+            char text[640];
+            row_markup(mym_row(s, p, row), t, text, sizeof text);
+            pango_layout_set_markup(lay, text, -1);
             cairo_move_to(cr, x, y);
-            pango_cairo_show_layout(cr, lay);
+            if (muted) {                         /* (a muted channel: its notes faded) */
+                cairo_push_group(cr);
+                pango_cairo_show_layout(cr, lay);
+                cairo_pop_group_to_source(cr);
+                cairo_paint_with_alpha(cr, 0.35);
+            } else
+                pango_cairo_show_layout(cr, lay);
         }
     }
     /* the cursor cell */
-    int cx = (track_x(e->track) + column_x(e->track, e->col)) * v->cw;
-    set_rgb(cr, 1, 1, 1, 0.9);
+    int cx = (track_x(e->track) + column_x(e->track, e->col)) * cw;
+    int cwid = column_w(e->track, e->col) * cw;
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
+    cairo_rectangle(cr, cx - 1, cury, cwid + 2, ch);
+    cairo_fill(cr);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.95);
     cairo_set_line_width(cr, 1.5);
-    cairo_rectangle(cr, cx - 1, cury, column_w(e->track, e->col) * v->cw + 2, v->ch);
+    cairo_rectangle(cr, cx - 1, cury + 0.5, cwid + 2, ch - 1);
     cairo_stroke(cr);
     /* track separators */
-    set_rgb(cr, fg.red, fg.green, fg.blue, 0.15);
+    cairo_set_source_rgb(cr, C_SEP.r, C_SEP.g, C_SEP.b);
+    cairo_set_line_width(cr, 1);
     for (int t = 0; t < ntracks; t++) {
-        double x = (track_x(t) - GAP / 2.0) * v->cw;
-        cairo_move_to(cr, x, 0);
+        double x = (track_x(t) - GAP / 2.0) * cw + 0.5;
+        cairo_move_to(cr, x, -HEAD * ch);
         cairo_line_to(cr, x, h);
         cairo_stroke(cr);
     }
