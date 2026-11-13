@@ -15,7 +15,12 @@ void player_open(uint32_t output_rate);
 const char *player_load(const MymSong *s);
 /* (re)load s and play from a song position; pattern: loop the patterns shown (the state's current patterns) */
 const char *player_play(const MymSong *s, int songpos, bool pattern);
+/* the same, the patterns starting at a row (the play position, as maxYMiser's Shift+# sets it) */
+const char *player_play_at(const MymSong *s, int songpos, bool pattern, int row);
 void player_stop(void);
+/* a byte of the playing replayer's tracker state (jam mode's next position and patterns, a jump) */
+void player_poke(int off, uint8_t v);
+int player_peek(int off);
 void player_note(int note, int inst, int track);       /* manual play (the replayer's manualplaynote) */
 void player_sync(const MymSong *s);                    /* the live settings into the replayer's state */
 /* an edited song into the running replayer: song list, patterns, instruments, sequences, samples and the live

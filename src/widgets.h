@@ -11,6 +11,7 @@ void hexfield_set(GtkWidget *w, int value);     /* (no callback) */
 int hexfield_get(GtkWidget *w);
 void hexfield_set_signed(GtkWidget *w, gboolean on);
 void hexfield_set_decimal(GtkWidget *w);
+void hexfield_set_next(GtkWidget *w, int (*next)(void));   /* N: the value next() gives (if >= 0) */
 
 GtkWidget *small_label(const char *text);       /* a dim caption */
 GtkWidget *panel_frame(const char *title, GtkWidget *child);

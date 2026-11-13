@@ -75,21 +75,44 @@ static GtkWidget *about_panel(void)
 
 /* ---------------------------------------------------------------- Help (in our words) */
 static const char *HELP_KEYS =
-    "CURSOR\n"
-    "Arrows        move           Tab / Shift+Tab  next / previous track\n"
-    "PgUp / PgDn   16 rows        Home / End       first / last row\n"
-    "Ctrl+Left/Right   song position\n\n"
-    "EDITING (record on: Rec. Ptn, or Space)\n"
-    "Z..M, Q..P    notes (two octaves)   F1-F8  octave\n"
-    "Caps Lock     note off       Delete   the field   Shift+Delete  the row\n"
-    "Insert        insert a row   BackSpace  delete the row above\n"
-    "Alt+Up/Down   mark a block   Ctrl+Z / Ctrl+Y   undo / redo\n\n"
-    "SONG (Normal)\n"
-    "hex digits    pattern number   N  the next unused pattern\n"
-    "BackSpace     empty pattern    Caps Lock  note-off pattern   Space  jam loop\n"
-    "Insert / Delete   a song position\n\n"
-    "INSTRUMENTS\n"
-    "keypad + / -  next / previous instrument";
+    "CURSOR (rows and columns wrap)\n"
+    "Arrows         move              Tab / Shift+Tab  next / previous track\n"
+    "PgUp / PgDn    16 rows (Help / Undo on the ST)    Home  row 0\n"
+    "Alt+Q W E R T  to track A, B, C, DMA 1, DMA 2\n\n"
+    "EDITING (record on: Space, Rec. Ptn or Right Shift)\n"
+    "Z..M, Q..P     notes (two octaves)   F1-F8 octave   F9 drum entry (C-4, the key picks the instrument)\n"
+    "hex digits     instrument, volume, effect value: the cursor goes down by Add after each digit\n"
+    "`  / Shift+`   Add + 1 / - 1         Caps Lock  note off\n"
+    "Delete         note and instrument (on the volume: the volume)\n"
+    "Shift / Ctrl / Alt + Delete   the row / volume and effects / the effect under the cursor\n"
+    "Insert, Shift+Return   insert a row (Ctrl: on every track)   BackSpace  delete the row above (Ctrl: all)\n\n"
+    "BLOCKS AND CLIPBOARD (paste mode and column mask: Adv.Edit)\n"
+    "Alt+Down / Up  mark rows from the cursor   Alt+Right / Left  add / drop a track\n"
+    "F3 cut  F4 copy  F5 paste:  Shift  the track   Ctrl  the pattern   Alt  the block\n"
+    "F1 / F2 a semitone down / up, all notes;  F7 / F8 the current instrument's:\n"
+    "               Shift  the track   Ctrl  all tracks   Alt  the block\n\n"
+    "PLAYING\n"
+    "Return  the song (Ctrl: from the top)   # (UK; \\ on US)  the patterns (Shift: from the row)\n"
+    "Right Shift    record and play the patterns   Space  stop (stopped: record on / off)\n"
+    "Ctrl+Left/Right   song position   Shift+Left/Right  the track's pattern\n"
+    "F10 / Shift+F10   jam mode: in jam, those take effect when the pattern ends\n"
+    "Shift+Q W E R T   mute a track   Shift+S  scroll   Shift+N / Ctrl+N  unused pattern(s)\n\n"
+    "INSTRUMENTS (keypad)\n"
+    "1-8  in the bank   / *  bank 3 / 4   Enter  next bank   0  none   + -  next / previous\n"
+    ".  clear the instrument (DMA track: its sample)   Ctrl/Shift+Up/Down  previous / next\n\n"
+    "PANELS (Ctrl+)\n"
+    "A Adv.Edit  B About  C Config  D Disk Op.  E S.E.Ext.  H Help  T Transps.  X Normal\n"
+    "F load an SNDH  S save one  O song editor  Q sequence editor  N four unused patterns\n"
+    "Ctrl+Z / Ctrl+Y   undo / redo (mymgtk's; maxYMiser's Ctrl+Z is Zap/Pack)\n\n"
+    "SONG EDITOR (Normal)\n"
+    "hex digits     pattern number    N  the first unused pattern   F3 F4 F5  cut, copy, paste an entry\n"
+    "BackSpace      empty pattern     Caps Lock  note-off pattern   Space  jam loop\n"
+    "Insert / Delete   a song position   Return / Esc  back to the pattern\n\n"
+    "SEQUENCE EDITOR\n"
+    "Up / Down      step (wraps to the repeat)   Left / Right  digit   Shift+arrows  the digit +/- 1\n"
+    "F3 F4 F5       cut, copy, paste a step      Insert / Delete  a step   Return / Esc  back\n"
+    "N (in a sequence number)   the first unused sequence";
+
 static const char *HELP_FX =
     "1 porta flags      2 arpeggio flags   3 vibrato flags\n"
     "4 transpose flags  5 fix freq flags   6 fix detune flags\n"
@@ -532,24 +555,37 @@ static GtkWidget *zap_panel(void)
 }
 
 /* ---------------------------------------------------------------- Transps. */
+/* Transps. (maxYMiser's sub_22d6a, as the F-keys): semitones and octaves on the cursor's track, all tracks'
+ * patterns, the song or the block; Current: notes played with the current instrument (by the last number seen) */
 static void transpose_clicked(GtkButton *b, gpointer d)
 {
     (void)b;
     int code = GPOINTER_TO_INT(d);           /* scope*100 + all*10 + op */
     int scope = code / 100, all = code / 10 % 10, op = code % 10;
-    MymRange r = {(MymScope)scope, E->track, ed_current_pattern(E, E->track), E->mark_row0, E->mark_row1,
-                  all ? 0 : E->song->state[ST_CURINST]};
-    if (scope == SCOPE_BLOCK && E->mark_track < 0) {
-        ed_status(E, "Mark a block first (Alt+Up/Down in the pattern)");
+    MymSong *s = E->song;
+    int t5 = E->track < 3 ? E->track : E->col >= DC_NOTE2 ? 4 : 3;
+    if (scope == SCOPE_BLOCK && !E->blk_mask) {
+        ed_status(E, "Mark a block first (Alt+Down in the pattern)");
         return;
     }
-    if (!all && !r.inst) {
-        ed_status(E, "Select an instrument first, or use the All rows");
-        return;
-    }
-    static const int AMOUNT[6] = {1, -1, 12, -12, 1, -1};
     ed_checkpoint(E);
-    int n = op < 4 ? mym_transpose(E->song, &r, AMOUNT[op]) : mym_volume(E->song, &r, AMOUNT[op]);
+    int n;
+    if (op < 4) {
+        static const int AMOUNT[4] = {1, -1, 12, -12};
+        int keep = all ? 0x1F : E->track == 3 ? 0x18 : 0x07;
+        int inst_ym = s->state[ST_CURINST], inst_dma = inst_panel_sample() + 1;
+        if (scope == SCOPE_SONG)
+            n = mym_transpose_song(s, keep, inst_ym, inst_dma, all, AMOUNT[op]);
+        else {
+            int mask = scope == SCOPE_TRACK ? 1 << t5 : scope == SCOPE_PATTERN ? 0x1F : E->blk_mask;
+            int first = scope == SCOPE_BLOCK ? E->blk_first : 0, last = scope == SCOPE_BLOCK ? E->blk_last : MYM_ROWS - 1;
+            n = mym_transpose_tracks(s, s->state + ST_CURPATT, mask & keep, first, last, inst_ym, inst_dma, all, AMOUNT[op]);
+        }
+    } else {
+        MymRange r = {(MymScope)scope, E->track, ed_current_pattern(E, E->track), E->blk_first, E->blk_last,
+                      all ? 0 : s->state[ST_CURINST]};
+        n = mym_volume(s, &r, op == 4 ? 1 : -1);
+    }
     if (!n)
         g_ptr_array_remove_index(E->undo, E->undo->len - 1);
     else
@@ -599,8 +635,8 @@ static void remap_clicked(GtkButton *b, gpointer d)
 {
     (void)b;
     int scope = GPOINTER_TO_INT(d);
-    MymRange r = {(MymScope)scope, E->track, ed_current_pattern(E, E->track), E->mark_row0, E->mark_row1, 0};
-    if (scope == SCOPE_BLOCK && E->mark_track < 0) { ed_status(E, "Mark a block first"); return; }
+    MymRange r = {(MymScope)scope, E->track, ed_current_pattern(E, E->track), E->blk_first, E->blk_last, 0};
+    if (scope == SCOPE_BLOCK && !E->blk_mask) { ed_status(E, "Mark a block first"); return; }
     ed_checkpoint(E);
     int n = mym_remap(E->song, &r, remap_from, remap_to);
     ed_changed(E);
@@ -636,7 +672,7 @@ static void paste_toggled(GtkCheckButton *c, gpointer d)
 static void mask_toggled(GtkToggleButton *t, gpointer d)
 {
     if (filling) return;
-    int bit = 1 << GPOINTER_TO_INT(d);
+    int bit = 0x80 >> GPOINTER_TO_INT(d);       /* (bit 7 the note ... bit 1 the second effect's value) */
     if (gtk_toggle_button_get_active(t)) E->song->state[ST_COLMASK] |= (uint8_t)bit;
     else E->song->state[ST_COLMASK] &= (uint8_t)~bit;
 }
@@ -839,6 +875,13 @@ static void load_clicked(GtkButton *bt, gpointer d)
     g_object_unref(flt);
     g_free(title);
     g_object_unref(fd);
+}
+
+void panels_disk(Editor *e, gboolean save)
+{
+    (void)e;
+    if (save) save_clicked(NULL, GINT_TO_POINTER(F_SNDH));
+    else load_clicked(NULL, GINT_TO_POINTER(F_SNDH));
 }
 
 static GtkWidget *diskop_panel(void)
@@ -1075,7 +1118,7 @@ void ed_refresh_panels(Editor *e)
     gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_reload), e->cnf.reload != 0);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(paste[MIN(s->state[ST_PASTEMODE], 2)]), TRUE);
     for (int i = 0; i < 7; i++)
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mask[i]), (s->state[ST_COLMASK] >> i) & 1);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mask[i]), (s->state[ST_COLMASK] >> (7 - i)) & 1);
     hexfield_set(remap_inst, remap_from);
     hexfield_set(sample_start, (int)s->samplestart[sample_slot()]);
     hexfield_set(remap_dest, remap_to);

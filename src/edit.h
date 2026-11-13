@@ -45,4 +45,16 @@ void mym_squish_sequences(MymSong *s);
 bool mym_seq_generate(MymSong *s, int q, uint16_t min, uint16_t max, int osc, bool modify, bool down);
 int mym_seq_morph(MymSong *s, int c, int d);
 
+/* pattern editing as maxYMiser's keys (docs/re/keys.md). t: 0-2 YM tracks, 3/4 the DMA track's channels;
+ * pats: the pattern on each of the 4 tracks (the current patterns, or a song entry). The clipboard rows are
+ * 8 bytes (a DMA channel's three in bytes 0-2); mask: state +A (bit 7 = byte 0); mode: state +9. */
+void mym_clip_read(MymSong *s, const uint8_t pats[4], int t, int first, int n, uint8_t (*buf)[MYM_ROWBYTES]);
+void mym_clip_clear(MymSong *s, const uint8_t pats[4], int t, int first, int n, uint8_t mask);
+void mym_clip_paste(MymSong *s, const uint8_t pats[4], int t, int first, int n, const uint8_t (*buf)[MYM_ROWBYTES],
+                    uint8_t mask, int mode);
+void mym_rows_shift(MymSong *s, int pattern, int t, int row, bool insert);   /* t 5: the DMA track's whole rows */
+int mym_transpose_tracks(MymSong *s, const uint8_t pats[4], int mask, int first, int last, int inst_ym, int inst_dma,
+                         bool all, int d);
+int mym_transpose_song(MymSong *s, int keep, int inst_ym, int inst_dma, bool all, int d);   /* keep: a track mask */
+
 #endif

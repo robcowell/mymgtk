@@ -3,6 +3,8 @@
  * maxYMiser's (FastTracker 2's) keys. Cells read as maxYMiser shows them: "C-4 05 - S07 000". */
 #include <string.h>
 
+#include "edit.h"
+#include "engine/player.h"
 #include "ui.h"
 
 #define GUTTER 3            /* row numbers */
@@ -133,8 +135,8 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
             int p = ed_current_pattern(e, t);
             int x = track_x(t) * v->cw;
             gboolean muted = (s->state[ST_MUTES] >> t) & 1;
-            gboolean marked = e->mark_track == t && row >= MIN(e->mark_row0, e->mark_row1) &&
-                              row <= MAX(e->mark_row0, e->mark_row1);
+            int bits = t < 3 ? 1 << t : 0x18;          /* (the block: its tracks, first..last; 4.4) */
+            gboolean marked = (e->blk_mask & bits) && row >= e->blk_first && row <= e->blk_last;
             if (marked) {
                 set_rgb(cr, 0.95, 0.70, 0.25, 0.30);
                 cairo_rectangle(cr, x, y, track_chars(t) * v->cw, v->ch);
@@ -176,21 +178,30 @@ void pattern_view_redraw(Editor *e)
     gtk_widget_queue_draw(e->pattern);
 }
 
-/* ---------------------------------------------------------------- keys */
-/* maxYMiser's note keys (manual 6.1, a UK layout): the lower octave on Z..., the upper on Q... */
-static int note_key(guint kv)
+/* ---------------------------------------------------------------- keys (docs/re/keys.md)
+ * The keys are maxYMiser's. The letter, digit and punctuation keys are taken by their place on the keyboard
+ * (the hardware key code: a PC's are the ST's scancodes, plus 8), so notes lie as on the ST whatever the
+ * layout. Help and Undo, which a PC hasn't got, are Page Up and Page Down. */
+enum {
+    SC_ESC = 0x01, SC_BACKSPACE = 0x0E, SC_TAB = 0x0F, SC_RETURN = 0x1C, SC_GRAVE = 0x29, SC_HASH = 0x2B,
+    SC_RSHIFT = 0x36, SC_SPACE = 0x39, SC_CAPS = 0x3A,
+    SC_Q = 0x10, SC_W = 0x11, SC_E = 0x12, SC_R = 0x13, SC_T = 0x14, SC_S = 0x1F, SC_N = 0x31,
+};
+
+static int scancode(guint code) { return code >= 8 ? (int)code - 8 : 0; }
+
+/* the note keys: the semitone above the octave's C (2.1), -1 if not one */
+static int note_key(int sc)
 {
-    static const struct { guint kv; int semi; } K[] = {
-        {GDK_KEY_z, 0}, {GDK_KEY_s, 1}, {GDK_KEY_x, 2}, {GDK_KEY_d, 3}, {GDK_KEY_c, 4}, {GDK_KEY_v, 5},
-        {GDK_KEY_g, 6}, {GDK_KEY_b, 7}, {GDK_KEY_h, 8}, {GDK_KEY_n, 9}, {GDK_KEY_j, 10}, {GDK_KEY_m, 11},
-        {GDK_KEY_comma, 12}, {GDK_KEY_l, 13}, {GDK_KEY_period, 14}, {GDK_KEY_semicolon, 15}, {GDK_KEY_slash, 16},
-        {GDK_KEY_q, 12}, {GDK_KEY_2, 13}, {GDK_KEY_w, 14}, {GDK_KEY_3, 15}, {GDK_KEY_e, 16}, {GDK_KEY_r, 17},
-        {GDK_KEY_5, 18}, {GDK_KEY_t, 19}, {GDK_KEY_6, 20}, {GDK_KEY_y, 21}, {GDK_KEY_7, 22}, {GDK_KEY_u, 23},
-        {GDK_KEY_i, 24}, {GDK_KEY_9, 25}, {GDK_KEY_o, 26}, {GDK_KEY_0, 27}, {GDK_KEY_p, 28},
-        {GDK_KEY_bracketleft, 29}, {GDK_KEY_equal, 30}, {GDK_KEY_bracketright, 31},
+    static const struct { uint8_t sc, semi; } K[] = {
+        {0x2C, 0}, {0x1F, 1}, {0x2D, 2}, {0x20, 3}, {0x2E, 4}, {0x2F, 5}, {0x22, 6}, {0x30, 7}, {0x23, 8},
+        {0x31, 9}, {0x24, 10}, {0x32, 11}, {0x33, 12}, {0x26, 13}, {0x34, 14}, {0x27, 15}, {0x35, 16},
+        {0x10, 12}, {0x03, 13}, {0x11, 14}, {0x04, 15}, {0x12, 16}, {0x13, 17}, {0x06, 18}, {0x14, 19},
+        {0x07, 20}, {0x15, 21}, {0x08, 22}, {0x16, 23}, {0x17, 24}, {0x0A, 25}, {0x18, 26}, {0x0B, 27},
+        {0x19, 28}, {0x1A, 29}, {0x0D, 30}, {0x1B, 31},
     };
     for (size_t i = 0; i < G_N_ELEMENTS(K); i++)
-        if (K[i].kv == kv)
+        if (K[i].sc == sc)
             return K[i].semi;
     return -1;
 }
@@ -205,9 +216,21 @@ static int hex_key(guint kv)
     return -1;
 }
 
+/* maxYMiser's five tracks: A, B, C, the DMA track's first and second channel */
+static int track5(Editor *e) { return e->track < 3 ? e->track : e->col >= DC_NOTE2 ? 4 : 3; }
+static gboolean in_dma(Editor *e) { return e->track == 3; }
+static gboolean scroll_playing(Editor *e) { return e->playing && e->song->state[ST_SCROLL]; }
+
 static void move_row(Editor *e, int d)
 {
     e->row = ((e->row + d) % MYM_ROWS + MYM_ROWS) % MYM_ROWS;
+}
+
+/* after an edit: down by 'add' (not while playing with scroll on) */
+static void step_down(Editor *e)
+{
+    if (!scroll_playing(e))
+        move_row(e, e->song->state[ST_ADD]);
 }
 
 static void move_col(Editor *e, int d)
@@ -223,12 +246,23 @@ static void move_col(Editor *e, int d)
     }
 }
 
-/* Shift+Left/Right: the next or previous pattern in the cursor's track (shown, not the song's) */
-static void change_pattern(Editor *e, int d)
+/* Tab / Shift+Tab: the note columns, one on each DMA channel too (1.2) */
+static void tab(Editor *e, gboolean back)
 {
-    int p = ed_current_pattern(e, e->track);
-    p = p >= MYM_REAL_PATTERNS ? (d > 0 ? 0 : MYM_REAL_PATTERNS - 1) : (p + d + MYM_REAL_PATTERNS) % MYM_REAL_PATTERNS;
-    e->song->state[ST_CURPATT + e->track] = (uint8_t)p;
+    int stops = ed_shown_tracks(e) == 4 ? 5 : 3;
+    int t = track5(e);
+    gboolean on_note = e->col == 0 || (t == 4 && e->col == DC_NOTE2);
+    if (back && !on_note) t = t;
+    else t = (t + (back ? stops - 1 : 1)) % stops;
+    e->track = t < 3 ? t : 3;
+    e->col = t == 4 ? DC_NOTE2 : 0;
+}
+
+static void to_track5(Editor *e, int t)
+{
+    if (t >= 3 && ed_shown_tracks(e) < 4) return;
+    e->track = t < 3 ? t : 3;
+    e->col = t == 4 ? DC_NOTE2 : 0;
 }
 
 static uint8_t *cursor_row(Editor *e)
@@ -237,118 +271,370 @@ static uint8_t *cursor_row(Editor *e)
     return p < MYM_REAL_PATTERNS ? mym_row(e->song, p, e->row) : NULL;
 }
 
-/* a hex digit into a byte's high (hi) or low nibble */
-static void set_nibble(uint8_t *b, int v, gboolean hi) { *b = hi ? (uint8_t)((*b & 0x0F) | v << 4) : (uint8_t)((*b & 0xF0) | v); }
-
-static gboolean enter_note(Editor *e, uint8_t *r, int semi)
+/* a pattern number shown on a track changed (Shift+Left/Right, N): in edit mode the song entry follows (6.2) */
+static void shown_patterns_changed(Editor *e)
 {
     MymSong *s = e->song;
-    int note = (s->state[ST_OCTAVE] + 1) * 12 + semi;
-    if (note > MYM_NOTE_MAX)
-        return FALSE;
-    if (e->track < MYM_YM_TRACKS) {
-        r[ROW_NOTE] = (uint8_t)note;
-        if (s->state[ST_CURINST])
-            r[ROW_INST] = s->state[ST_CURINST];
-        if (s->state[ST_EDITVOL])
-            r[ROW_VOL] = s->state[ST_EDITVOL];
-    } else {
-        int which = e->col >= DC_NOTE2 ? DROW_NOTE2 : DROW_NOTE1;
-        r[which] = (uint8_t)note;
+    if (e->edit) {
+        ed_checkpoint(e);
+        memcpy(s->songlist[e->songpos], s->state + ST_CURPATT, 4);
+        ed_changed(e);
     }
-    return TRUE;
+    song_view_redraw(e);
 }
 
-/* a key in edit mode, at the cursor; TRUE if it changed the row */
-static gboolean edit_key(Editor *e, guint kv, GdkModifierType mods)
+/* Shift+Left/Right (6.2): the pattern -1 / +1, stopping at 0 and $EF (from a preset, Left walks down) */
+static void change_pattern(Editor *e, int d)
 {
-    uint8_t *r = cursor_row(e);
-    if (!r)
-        return FALSE;
-    int t = e->track, c = e->col;
-    gboolean ym = t < MYM_YM_TRACKS;
-    if (kv == GDK_KEY_Caps_Lock || kv == GDK_KEY_numbersign) {                 /* note off */
-        if ((ym && c == YC_NOTE) || (!ym && (c == DC_NOTE1 || c == DC_NOTE2))) {
-            r[ym ? ROW_NOTE : (c == DC_NOTE2 ? DROW_NOTE2 : DROW_NOTE1)] = MYM_NOTE_OFF;
-            return TRUE;
+    MymSong *s = e->song;
+    int t = e->track, p = s->state[ST_CURPATT + t];
+    if ((d < 0 && p == 0) || (d > 0 && p >= 0xEF)) return;
+    p += d;
+    gboolean jam = s->state[ST_JAM] && e->playing;
+    if (jam) {                                  /* jam: the next pattern only, in pattern play */
+        if (s->state[0x1B]) {
+            s->state[0x34 + t] = (uint8_t)p;
+            player_poke(0x34 + t, (uint8_t)p);
+            ed_status(e, "%s plays pattern %02X next", mym_track_name(t), p);
         }
+        return;
     }
-    if (ym && c == YC_NOTE) {
-        int semi = note_key(gdk_keyval_to_lower(kv));
-        return semi >= 0 && !(mods & GDK_CONTROL_MASK) && enter_note(e, r, semi);
+    s->state[ST_CURPATT + t] = (uint8_t)p;
+    s->state[0x34 + t] = (uint8_t)p;
+    if (e->playing) {
+        player_poke(ST_CURPATT + t, (uint8_t)p);
+        player_poke(0x34 + t, (uint8_t)p);
     }
-    if (!ym && (c == DC_NOTE1 || c == DC_NOTE2)) {
-        int semi = note_key(gdk_keyval_to_lower(kv));
-        return semi >= 0 && enter_note(e, r, semi);
-    }
-    if (ym && (c == YC_FX1 || c == YC_FX2)) {
-        guint u = gdk_keyval_to_upper(kv);
-        if (u < 128 && mym_fx_valid((int)u)) {
-            r[c == YC_FX1 ? ROW_FX1 : ROW_FX2] = (uint8_t)u;
-            return TRUE;
-        }
-        return FALSE;
-    }
-    int h = hex_key(kv);
-    if (h < 0)
-        return FALSE;
-    if (ym) {
-        switch (c) {
-        case YC_INST1: if (h > 2) return FALSE; set_nibble(&r[ROW_INST], h, TRUE); if (r[ROW_INST] > 32) r[ROW_INST] = 32; return TRUE;
-        case YC_INST2: set_nibble(&r[ROW_INST], h, FALSE); if (r[ROW_INST] > 32) r[ROW_INST] = 32; return TRUE;
-        case YC_VOL: r[ROW_VOL] = h ? (uint8_t)h : MYM_VOL_ZERO; return TRUE;
-        case YC_FX1V1: case YC_FX1V2: if (!r[ROW_FX1]) return FALSE; set_nibble(&r[ROW_FX1V], h, c == YC_FX1V1); return TRUE;
-        case YC_FX2V1: case YC_FX2V2: if (!r[ROW_FX2]) return FALSE; set_nibble(&r[ROW_FX2V], h, c == YC_FX2V1); return TRUE;
-        }
-    } else {
-        switch (c) {
-        case DC_SMP1: case DC_SMP2: if (h < 1 || h > 8) return FALSE; r[c == DC_SMP1 ? DROW_SAMPLE1 : DROW_SAMPLE2] = (uint8_t)h; return TRUE;
-        case DC_VOL1: case DC_VOL2: r[c == DC_VOL1 ? DROW_VOL1 : DROW_VOL2] = h ? (uint8_t)h : MYM_VOL_ZERO; return TRUE;
-        }
-    }
-    return FALSE;
+    shown_patterns_changed(e);
 }
 
-/* Delete: the field under the cursor (maxYMiser: note or volume); Shift: the whole row of the track */
-static gboolean delete_key(Editor *e, GdkModifierType mods)
+/* Ctrl+Left/Right (6.2): the song position; in jam mode while playing, the position after this pattern */
+static void change_songpos(Editor *e, int d)
+{
+    MymSong *s = e->song;
+    int p;
+    if (d < 0) {
+        if (!e->songpos) return;
+        p = e->songpos - 1;
+    } else {
+        p = e->songpos + 1;
+        if (p >= (s->length ? s->length : 256)) p = s->repeat;
+    }
+    if (e->playing && s->state[ST_JAM]) {
+        player_poke(ST_SONGPOS, (uint8_t)p);
+        player_poke(0x26, (uint8_t)(s->state[0x1B] ? p + 1 : p));
+        if (s->state[0x1B])
+            for (int t = 0; t < 4; t++) player_poke(0x34 + t, s->songlist[p][t]);
+        e->songpos = p;
+        s->state[ST_SONGPOS] = (uint8_t)p;
+        song_view_redraw(e);
+        ed_status(e, "Position %02X comes next", p);
+        return;
+    }
+    ed_set_songpos(e, p);
+    memcpy(s->state + 0x34, s->songlist[p], 4);
+    if (e->playing) {                           /* (at once) */
+        player_poke(ST_SONGPOS, (uint8_t)p);
+        player_poke(0x26, (uint8_t)(p + 1));
+        for (int t = 0; t < 4; t++) {
+            player_poke(ST_CURPATT + t, s->songlist[p][t]);
+            player_poke(0x34 + t, s->songlist[p][t]);
+        }
+    }
+}
+
+/* Shift+N: the cursor's track gets the first unused pattern; Ctrl+N: every track, one after another (6.4) */
+static void new_patterns(Editor *e, gboolean all)
+{
+    MymSong *s = e->song;
+    int n = all ? ed_shown_tracks(e) : 1;
+    for (int i = 0; i < n; i++) {
+        int t = all ? i : e->track;
+        int p = mym_first_unused_pattern(s);
+        if (p < 0) break;
+        s->state[ST_CURPATT + t] = (uint8_t)p;
+        s->state[0x34 + t] = (uint8_t)p;
+    }
+    shown_patterns_changed(e);
+}
+
+void pattern_view_new_patterns(Editor *e, gboolean all)
+{
+    new_patterns(e, all);
+    pattern_view_redraw(e);
+}
+
+/* ---------------------------------------------------------------- entering data (2) */
+static void enter_note(Editor *e, int sc)
+{
+    MymSong *s = e->song;
+    int semi = note_key(sc);
+    int t = track5(e);
+    gboolean notecol = e->track < 3 ? e->col == YC_NOTE : (e->col == DC_NOTE1 || e->col == DC_NOTE2);
+    if (semi < 0 || !notecol) return;
+    gboolean drums = s->state[ST_OCTAVE] == 8;       /* F9: every key C-4, each its own instrument */
+    int note = drums ? 60 : semi + 12 + 12 * s->state[ST_OCTAVE];
+    int inst = drums ? (semi & 31) + 1 : t < 3 ? s->state[ST_CURINST] : inst_panel_sample() + 1;
+    if (note > MYM_NOTE_MAX) return;
+    if (!(e->playing && e->edit && !s->state[ST_SCROLL]))
+        ed_jam(e, note, e->track, t == 4, inst);
+    uint8_t *r = cursor_row(e);
+    if (!e->edit || !r) return;
+    ed_checkpoint(e);
+    int n = t == 4 ? 3 : 0;
+    r[n] = (uint8_t)note;
+    r[n + 1] = (uint8_t)(t < 3 || drums ? inst : inst);    /* (always: 0 with no instrument) */
+    if (s->state[ST_EDITVOL]) r[n + 2] = s->state[ST_EDITVOL];
+    ed_changed(e);
+    step_down(e);
+}
+
+/* a hex digit (instrument, volume, effect value, DMA sample/volume) or an effect type (2.2, 2.3) */
+static gboolean enter_digit(Editor *e, guint kv, int sc)
 {
     uint8_t *r = cursor_row(e);
-    if (!r)
-        return FALSE;
-    if (mods & GDK_SHIFT_MASK) {
-        memset(r, 0, MYM_ROWBYTES);
+    if (!e->edit || !r) return FALSE;
+    int c = e->col;
+    if (e->track < 3 && (c == YC_FX1 || c == YC_FX2)) {
+        int type;
+        if (sc >= 0x02 && sc <= 0x0A) type = '1' + (sc - 0x02);
+        else if (sc == 0x0B) type = 0;
+        else {
+            guint u = gdk_keyval_to_upper(kv);
+            if (u < 'A' || u > 'Z') return FALSE;
+            type = (int)u;
+        }
+        ed_checkpoint(e);
+        r[c == YC_FX1 ? ROW_FX1 : ROW_FX2] = (uint8_t)type;
+        ed_changed(e);
+        step_down(e);
         return TRUE;
     }
-    if (e->track < MYM_YM_TRACKS) {
-        switch (e->col) {
-        case YC_NOTE: r[ROW_NOTE] = 0; r[ROW_INST] = 0; break;
-        case YC_INST1: case YC_INST2: r[ROW_INST] = 0; break;
-        case YC_VOL: r[ROW_VOL] = 0; break;
-        case YC_FX1: case YC_FX1V1: case YC_FX1V2: r[ROW_FX1] = r[ROW_FX1V] = 0; break;
-        default: r[ROW_FX2] = r[ROW_FX2V] = 0; break;
+    int h = hex_key(kv);
+    if (h < 0) return FALSE;
+    uint8_t *b;
+    if (e->track < 3) {
+        switch (c) {
+        case YC_INST1: {
+            int v = h << 4 | (r[ROW_INST] & 15);
+            ed_checkpoint(e);
+            r[ROW_INST] = (uint8_t)(v > 0x20 ? 0x20 : v);
+            goto done;
         }
+        case YC_INST2: {
+            int v = (r[ROW_INST] & 0xF0) | h;
+            if (v > 0x20) return TRUE;
+            ed_checkpoint(e);
+            r[ROW_INST] = (uint8_t)v;
+            goto done;
+        }
+        case YC_VOL: ed_checkpoint(e); r[ROW_VOL] = h ? (uint8_t)h : MYM_VOL_ZERO; goto done;
+        case YC_FX1V1: case YC_FX1V2: b = &r[ROW_FX1V]; break;
+        case YC_FX2V1: case YC_FX2V2: b = &r[ROW_FX2V]; break;
+        default: return FALSE;
+        }
+        ed_checkpoint(e);
+        gboolean hi = c == YC_FX1V1 || c == YC_FX2V1;
+        *b = hi ? (uint8_t)((*b & 0x0F) | h << 4) : (uint8_t)((*b & 0xF0) | h);
     } else {
-        int base = e->col >= DC_NOTE2 ? DROW_NOTE2 : DROW_NOTE1;
-        int off = e->col - (e->col >= DC_NOTE2 ? DC_NOTE2 : DC_NOTE1);
-        r[base + off] = 0;
+        switch (c) {
+        case DC_SMP1: case DC_SMP2:
+            if (h > 8) return TRUE;
+            ed_checkpoint(e);
+            r[c == DC_SMP1 ? DROW_SAMPLE1 : DROW_SAMPLE2] = (uint8_t)h;
+            break;
+        case DC_VOL1: case DC_VOL2:
+            if (h > 8) return TRUE;
+            ed_checkpoint(e);
+            r[c == DC_VOL1 ? DROW_VOL1 : DROW_VOL2] = h ? (uint8_t)h : MYM_VOL_ZERO;
+            break;
+        default: return FALSE;
+        }
     }
+done:
+    ed_changed(e);
+    step_down(e);
     return TRUE;
 }
 
-/* Insert: push the track's rows down from the cursor; BackSpace: pull them up over the row above */
-static void shift_rows(Editor *e, gboolean insert)
+/* Delete and its variants (3.1) */
+static void delete_key(Editor *e, gboolean shift, gboolean ctrl, gboolean alt)
 {
-    int p = ed_current_pattern(e, e->track);
-    if (p >= MYM_REAL_PATTERNS)
-        return;
-    uint8_t (*rows)[MYM_ROWBYTES] = e->song->patterns[p];
-    if (insert) {
-        memmove(rows[e->row + 1], rows[e->row], (size_t)(MYM_ROWS - 1 - e->row) * MYM_ROWBYTES);
-        memset(rows[e->row], 0, MYM_ROWBYTES);
-    } else if (e->row > 0) {
-        memmove(rows[e->row - 1], rows[e->row], (size_t)(MYM_ROWS - e->row) * MYM_ROWBYTES);
-        memset(rows[MYM_ROWS - 1], 0, MYM_ROWBYTES);
+    uint8_t *r = cursor_row(e);
+    if (!e->edit || !r) return;
+    ed_checkpoint(e);
+    int t = track5(e), c = e->col;
+    if (t < 3) {
+        if (shift) memset(r, 0, MYM_ROWBYTES);
+        else if (ctrl) memset(r + 2, 0, 6);
+        else if (alt) { if (c <= YC_FX1V2) r[ROW_FX1] = r[ROW_FX1V] = 0; else r[ROW_FX2] = r[ROW_FX2V] = 0; }
+        else if (c == YC_VOL) r[ROW_VOL] = 0;
+        else r[ROW_NOTE] = r[ROW_INST] = 0;
+    } else {
+        int b = t == 4 ? 3 : 0;
+        gboolean vol = c == DC_VOL1 || c == DC_VOL2;
+        if (shift) memset(r + b, 0, 3);
+        else if (ctrl) r[b + 2] = 0;
+        else if (alt) ;
+        else if (vol) r[b + 2] = 0;
+        else r[b] = r[b + 1] = 0;
+    }
+    ed_changed(e);
+    step_down(e);
+}
+
+/* Insert / Backspace on the cursor's track; with Ctrl on every track (each pattern once) (3.2-3.4) */
+static void shift_key(Editor *e, gboolean insert, gboolean all)
+{
+    if (!e->edit) return;
+    MymSong *s = e->song;
+    ed_checkpoint(e);
+    if (all) {
+        bool done[256] = {0};
+        for (int t = 0; t < 4; t++) {
+            int p = s->state[ST_CURPATT + t];
+            if (done[p] || p >= MYM_REAL_PATTERNS) continue;
+            done[p] = true;
+            mym_rows_shift(s, p, t < 3 ? t : 5, e->row, insert);
+        }
+    } else {
+        int p = s->state[ST_CURPATT + e->track];
+        if (p < MYM_REAL_PATTERNS) mym_rows_shift(s, p, track5(e), e->row, insert);
+    }
+    ed_changed(e);
+    if (!insert) move_row(e, -1);
+}
+
+/* CapsLock: note off on a note column (2.5) */
+static void note_off(Editor *e)
+{
+    uint8_t *r = cursor_row(e);
+    if (!e->edit || !r) return;
+    int t = track5(e);
+    if (!(e->col == 0 || (t == 4 && e->col == DC_NOTE2))) return;
+    ed_checkpoint(e);
+    r[t == 4 ? 3 : 0] = MYM_NOTE_OFF;
+    ed_changed(e);
+    step_down(e);
+}
+
+/* ---------------------------------------------------------------- clipboards (4) */
+static uint8_t trackbuf[MYM_ROWS][MYM_ROWBYTES];
+static uint8_t pattbuf[4][MYM_ROWS][MYM_ROWBYTES];
+static uint8_t blockbuf[5][MYM_ROWS][MYM_ROWBYTES];
+static int block_tracks, block_rows;
+
+/* F3 cut, F4 copy, F5 paste; scope 0 track (Shift), 1 pattern (Ctrl), 2 block (Alt) */
+static void clipboard(Editor *e, int scope, int op)
+{
+    MymSong *s = e->song;
+    const uint8_t *pats = s->state + ST_CURPATT;
+    uint8_t mask = s->state[ST_COLMASK];
+    int mode = s->state[ST_PASTEMODE] > 2 ? 0 : s->state[ST_PASTEMODE];
+    int t5 = track5(e);
+    if (op != 4) ed_checkpoint(e);
+    if (scope == 0) {
+        if (op != 5) {
+            if (pats[e->track] >= MYM_REAL_PATTERNS) return;
+            mym_clip_read(s, pats, t5, 0, MYM_ROWS, trackbuf);
+            if (op == 3) mym_clip_clear(s, pats, t5, 0, MYM_ROWS, mask);
+        } else
+            mym_clip_paste(s, pats, t5, 0, MYM_ROWS, (const uint8_t (*)[MYM_ROWBYTES])trackbuf, mask, mode);
+    } else if (scope == 1) {
+        gboolean dma = s->state[ST_DMAMODE] != 0;
+        for (int t = 0; t < (dma ? 4 : 3); t++) {
+            if (op != 5) {
+                if (t < 3) {
+                    mym_clip_read(s, pats, t, 0, MYM_ROWS, pattbuf[t]);
+                    if (op == 3) mym_clip_clear(s, pats, t, 0, MYM_ROWS, mask);
+                } else {
+                    for (int r = 0; r < MYM_ROWS; r++) memcpy(pattbuf[3][r], mym_row(s, pats[3], r), MYM_ROWBYTES);
+                    if (op == 3) {
+                        mym_clip_clear(s, pats, 3, 0, MYM_ROWS, mask);
+                        mym_clip_clear(s, pats, 4, 0, MYM_ROWS, mask);
+                    }
+                }
+            } else if (t < 3)
+                mym_clip_paste(s, pats, t, 0, MYM_ROWS, (const uint8_t (*)[MYM_ROWBYTES])pattbuf[t], mask, mode);
+            else {
+                uint8_t ch2[MYM_ROWS][MYM_ROWBYTES] = {{0}};
+                for (int r = 0; r < MYM_ROWS; r++) memcpy(ch2[r], pattbuf[3][r] + 3, 3);
+                mym_clip_paste(s, pats, 3, 0, MYM_ROWS, (const uint8_t (*)[MYM_ROWBYTES])pattbuf[3], mask, mode);
+                mym_clip_paste(s, pats, 4, 0, MYM_ROWS, (const uint8_t (*)[MYM_ROWBYTES])ch2, mask, mode);
+            }
+        }
+    } else if (op != 5) {
+        block_tracks = block_rows = 0;
+        if (e->blk_last < e->blk_first || !e->blk_mask) return;
+        int n = e->blk_last - e->blk_first + 1;
+        for (int t = 0; t < 5; t++) {
+            if (!(e->blk_mask & (1 << t))) continue;
+            mym_clip_read(s, pats, t, e->blk_first, n, blockbuf[block_tracks++]);
+            if (op == 3) mym_clip_clear(s, pats, t, e->blk_first, n, mask);
+        }
+        block_rows = n;
+    } else {
+        if (!block_tracks || !block_rows) return;
+        for (int k = 0; k < block_tracks && t5 + k < 5; k++)
+            mym_clip_paste(s, pats, t5 + k, e->row, block_rows, (const uint8_t (*)[MYM_ROWBYTES])blockbuf[k], mask, mode);
+    }
+    if (op != 4) ed_changed(e);
+    static const char *W[3] = {"track", "pattern", "block"}, *O[3] = {"cut", "copied", "pasted"};
+    ed_status(e, "The %s %s", W[scope], O[op - 3]);
+}
+
+/* Shift/Ctrl/Alt + F1 F2 (all instruments) or F7 F8 (the current one): a semitone down / up on the track,
+ * the pattern (all tracks) or the block (4.6) */
+static void transpose_key(Editor *e, int scope, gboolean all, int d)
+{
+    MymSong *s = e->song;
+    int mask = scope == 0 ? 1 << track5(e) : scope == 1 ? 0x1F : e->blk_mask;
+    int first = scope == 2 ? e->blk_first : 0, last = scope == 2 ? e->blk_last : MYM_ROWS - 1;
+    if (!all) mask &= in_dma(e) ? 0x18 : 0x07;
+    ed_checkpoint(e);
+    int n = mym_transpose_tracks(s, s->state + ST_CURPATT, mask, first, last, s->state[ST_CURINST],
+                                 inst_panel_sample() + 1, all, d);
+    if (!n) g_ptr_array_remove_index(e->undo, e->undo->len - 1);
+    else ed_changed(e);
+    ed_status(e, "%d note%s a semitone %s", n, n == 1 ? "" : "s", d > 0 ? "up" : "down");
+}
+
+/* ---------------------------------------------------------------- block marking: Alt + arrows (4.4) */
+static void mark(Editor *e, guint kv)
+{
+    if (scroll_playing(e)) return;
+    if (!e->marking) {                          /* a new block, from the cursor */
+        e->marking = TRUE;
+        e->blk_mask = 1 << track5(e);
+        e->blk_first = e->blk_last = e->row;
+    }
+    int t = track5(e);
+    gboolean dma = ed_shown_tracks(e) == 4;
+    switch (kv) {
+    case GDK_KEY_Down:
+        if (e->row == MYM_ROWS - 1) break;
+        if (e->blk_last < e->blk_first) e->blk_first--;
+        e->row++;
+        e->blk_last = e->row;
+        break;
+    case GDK_KEY_Up:
+        if (e->row == 0) { e->blk_last = -1; break; }
+        if (e->blk_last < e->blk_first) e->blk_first--;
+        e->blk_last--;
         e->row--;
+        break;
+    case GDK_KEY_Right:
+        if (t < 2) { e->track = t + 1; e->blk_mask |= 1 << (t + 1); if (t == 0) e->col = 0; }
+        else if (t == 2) { if (dma) { e->track = 3; e->col = DC_NOTE1; e->blk_mask |= 8; } else e->col = 0; }
+        else if (t == 3) { e->col = DC_NOTE2; e->blk_mask |= 16; }
+        break;
+    case GDK_KEY_Left:
+        e->blk_mask &= ~(1 << t);
+        if (t <= 1) { e->track = 0; e->col = 0; }
+        else if (t == 2) e->track = 1;
+        else if (t == 3) { e->track = 2; e->col = MIN(e->col, YC_INST2); }
+        else e->col -= 3;
+        break;
     }
 }
 
@@ -373,90 +659,161 @@ static void describe_cursor(Editor *e)
               e->edit ? " · editing" : "", what ? " · " : "", what ? what : "");
 }
 
+/* the keypad (7.1) and Ctrl/Shift + Up/Down (7.2): instruments, and in the DMA track its sample */
+static gboolean keypad(Editor *e, int sc)
+{
+    MymSong *s = e->song;
+    int inst = s->state[ST_CURINST], bank = s->state[ST_INSTBANK] & 3;
+    static const struct { uint8_t sc, n; } NUM[] = {{0x4F, 1}, {0x50, 2}, {0x51, 3}, {0x4B, 4}, {0x4C, 5},
+                                                   {0x4D, 6}, {0x47, 7}, {0x48, 8}};
+    for (size_t i = 0; i < G_N_ELEMENTS(NUM); i++)
+        if (NUM[i].sc == sc) {
+            if (in_dma(e)) inst_panel_set_sample(NUM[i].n - 1);
+            else ed_select_instrument(e, bank * 8 + NUM[i].n);
+            return TRUE;
+        }
+    switch (sc) {
+    case 0x62: s->state[ST_INSTBANK] = 2; inst_panel_refresh(e); return TRUE;   /* / */
+    case 0x37: s->state[ST_INSTBANK] = 3; inst_panel_refresh(e); return TRUE;   /* * */
+    case 0x60: s->state[ST_INSTBANK] = (uint8_t)((bank + 1) & 3); inst_panel_refresh(e); return TRUE;   /* Enter */
+    case 0x52: if (!in_dma(e)) ed_select_instrument(e, 0); return TRUE;      /* 0 */
+    case 0x4A: case 0x4E: {                                                     /* - + */
+        int d = sc == 0x4E ? 1 : -1;
+        if (in_dma(e)) inst_panel_set_sample((inst_panel_sample() + d) & 7);
+        else ed_select_instrument(e, d > 0 ? (inst >= 32 ? 1 : inst + 1) : (inst <= 1 ? 32 : inst - 1));
+        return TRUE;
+    }
+    case 0x53:                                                                  /* . */
+        ed_checkpoint(e);
+        if (in_dma(e)) mym_sample_clear(s, inst_panel_sample());
+        else if (inst) {
+            uint8_t *r = mym_inst(s, inst);
+            memset(r, 0, MYM_INSTBYTES);
+            r[IN_SEQSPEED] = 1;
+            r[IN_DIGIRATE] = 0x20;
+        }
+        ed_changed(e);
+        inst_panel_refresh(e);
+        return TRUE;
+    }
+    return FALSE;
+}
+
 static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
-    (void)ctl; (void)code;
+    (void)ctl;
     Editor *e = data;
     MymSong *s = e->song;
     gboolean ctrl = (mods & GDK_CONTROL_MASK) != 0, alt = (mods & GDK_ALT_MASK) != 0;
     gboolean shift = (mods & GDK_SHIFT_MASK) != 0;
+    int sc = scancode(code);
+    if (keypad(e, sc)) goto done;
     switch (kv) {
-    case GDK_KEY_Up: if (alt) { if (e->mark_track != e->track) { e->mark_track = e->track; e->mark_row0 = e->row; } }
-        move_row(e, -1); if (alt) e->mark_row1 = e->row; break;
-    case GDK_KEY_Down: if (alt) { if (e->mark_track != e->track) { e->mark_track = e->track; e->mark_row0 = e->row; } }
-        move_row(e, 1); if (alt) e->mark_row1 = e->row; break;
-    case GDK_KEY_Left:
-        if (ctrl) { ed_set_songpos(e, e->songpos - 1); break; }
-        if (shift) { change_pattern(e, -1); break; }
-        move_col(e, -1); break;
-    case GDK_KEY_Right:
-        if (ctrl) { ed_set_songpos(e, e->songpos + 1); break; }
-        if (shift) { change_pattern(e, 1); break; }
-        move_col(e, 1); break;
-    case GDK_KEY_Tab: e->track = (e->track + 1) % ed_shown_tracks(e); e->col = 0; break;
-    case GDK_KEY_ISO_Left_Tab: e->track = (e->track + ed_shown_tracks(e) - 1) % ed_shown_tracks(e); e->col = 0; break;
-    case GDK_KEY_Page_Up: e->row = MAX(0, e->row - 16); break;
-    case GDK_KEY_Page_Down: e->row = MIN(MYM_ROWS - 1, e->row + 16); break;
-    case GDK_KEY_Home: e->row = 0; break;
-    case GDK_KEY_End: e->row = MYM_ROWS - 1; break;
-    case GDK_KEY_space:                       /* Stop/Edit: stops playback, else records or not */
-        if (e->playing) ed_stop(e);
-        else ed_set_edit(e, !e->edit);
-        break;
-    case GDK_KEY_Escape: e->mark_track = -1; break;
-    case GDK_KEY_F1: case GDK_KEY_F2: case GDK_KEY_F3: case GDK_KEY_F4:
-    case GDK_KEY_F5: case GDK_KEY_F6: case GDK_KEY_F7: case GDK_KEY_F8:
-        if (shift || ctrl || alt)
-            return FALSE;                     /* (transpose and cut/copy/paste: menus) */
-        s->state[ST_OCTAVE] = (uint8_t)(kv - GDK_KEY_F1);
-        ed_refresh_controls(e);
-        break;
-    case GDK_KEY_KP_Add: ed_select_instrument(e, MIN(32, s->state[ST_CURINST] + 1)); break;
-    case GDK_KEY_KP_Subtract: ed_select_instrument(e, MAX(0, s->state[ST_CURINST] - 1)); break;
-    case GDK_KEY_Delete:
-        if (!e->edit) return TRUE;
-        ed_checkpoint(e);
-        if (delete_key(e, mods)) { ed_changed(e); move_row(e, s->state[ST_ADD]); }
-        break;
-    case GDK_KEY_Insert:
-        if (!e->edit) return TRUE;
-        ed_checkpoint(e); shift_rows(e, TRUE); ed_changed(e); break;
-    case GDK_KEY_BackSpace:
-        if (!e->edit) return TRUE;
-        ed_checkpoint(e); shift_rows(e, FALSE); ed_changed(e); break;
-    default:
-        if (ctrl || alt)
-            return FALSE;
-        {
-            int semi = note_key(gdk_keyval_to_lower(kv));
-            gboolean notecol = e->track < MYM_YM_TRACKS ? e->col == YC_NOTE : (e->col == DC_NOTE1 || e->col == DC_NOTE2);
-            if (semi >= 0 && notecol) {                 /* the note sounds as you type it (jam) */
-                int note = (s->state[ST_OCTAVE] + 1) * 12 + semi;
-                if (note <= MYM_NOTE_MAX)
-                    ed_jam(e, note, e->track, e->col == DC_NOTE2);
-            }
+    case GDK_KEY_Up: case GDK_KEY_Down: {
+        int d = kv == GDK_KEY_Down ? 1 : -1;
+        if (alt) { mark(e, kv); break; }
+        if (ctrl || shift) {                    /* previous / next instrument (DMA: sample) */
+            int inst = s->state[ST_CURINST];
+            if (in_dma(e)) inst_panel_set_sample((inst_panel_sample() + d) & 7);
+            else ed_select_instrument(e, d > 0 ? (inst >= 32 ? 1 : inst + 1) : (inst <= 1 ? 32 : inst - 1));
+            break;
         }
-        if (!e->edit)
-            return note_key(gdk_keyval_to_lower(kv)) >= 0;
-        ed_checkpoint(e);
-        if (!edit_key(e, kv, mods)) {
-            g_ptr_array_remove_index(e->undo, e->undo->len - 1);     /* (no change: no undo step) */
-            return FALSE;
-        }
-        ed_changed(e);
-        if (e->track < MYM_YM_TRACKS && (e->col == YC_INST1 || e->col == YC_FX1V1 || e->col == YC_FX2V1))
-            e->col++;                         /* a two-digit field: on to its second digit */
-        else if (e->track < MYM_YM_TRACKS && (e->col == YC_INST2 || e->col == YC_FX1V2 || e->col == YC_FX2V2))
-            { e->col--; move_row(e, s->state[ST_ADD]); }
-        else if (e->track < MYM_YM_TRACKS && (e->col == YC_FX1 || e->col == YC_FX2))
-            e->col++;
-        else
-            move_row(e, s->state[ST_ADD]);
+        if (!scroll_playing(e)) move_row(e, d);
         break;
     }
+    case GDK_KEY_Left: case GDK_KEY_Right: {
+        int d = kv == GDK_KEY_Right ? 1 : -1;
+        if (shift) change_pattern(e, d);
+        else if (ctrl) change_songpos(e, d);
+        else if (alt) mark(e, kv);
+        else move_col(e, d);
+        break;
+    }
+    case GDK_KEY_Page_Up: if (!scroll_playing(e)) move_row(e, -16); break;     /* Help */
+    case GDK_KEY_Page_Down: if (!scroll_playing(e)) move_row(e, 16); break;    /* Undo */
+    case GDK_KEY_Home: if (!scroll_playing(e)) e->row = 0; break;              /* ClrHome */
+    case GDK_KEY_End: if (!scroll_playing(e)) e->row = MYM_ROWS - 1; break;    /* (a PC's End) */
+    case GDK_KEY_Tab: tab(e, FALSE); break;
+    case GDK_KEY_ISO_Left_Tab: tab(e, TRUE); break;
+    case GDK_KEY_Escape: e->blk_mask = 0; break;
+    case GDK_KEY_Delete: delete_key(e, shift, ctrl, alt); break;
+    case GDK_KEY_Insert: shift_key(e, TRUE, ctrl); break;
+    case GDK_KEY_BackSpace: shift_key(e, FALSE, ctrl); break;
+    case GDK_KEY_Caps_Lock: note_off(e); break;
+    case GDK_KEY_F1: case GDK_KEY_F2: case GDK_KEY_F3: case GDK_KEY_F4: case GDK_KEY_F5:
+    case GDK_KEY_F6: case GDK_KEY_F7: case GDK_KEY_F8: case GDK_KEY_F9: {
+        int n = (int)(kv - GDK_KEY_F1) + 1;
+        int scope = alt ? 2 : ctrl ? 1 : shift ? 0 : -1;
+        if (scope < 0) {                        /* octave; F9: drum entry (octave 8) */
+            s->state[ST_OCTAVE] = (uint8_t)(n - 1);
+            ed_refresh_controls(e);
+            if (e->sound) player_sync(s);
+            ed_status(e, n == 9 ? "Drum entry: every key enters C-4, each with its own instrument" : "Octave %d", n - 1);
+        } else if (n >= 3 && n <= 5)
+            clipboard(e, scope, n);
+        else if (n == 1 || n == 2)
+            transpose_key(e, scope, TRUE, n == 2 ? 1 : -1);
+        else if (n == 7 || n == 8)
+            transpose_key(e, scope, FALSE, n == 8 ? 1 : -1);
+        break;
+    }
+    default:
+        if (ctrl || alt) {
+            if (alt && !ctrl) {                 /* Alt+Q/W/E/R/T: to a track */
+                static const int SC[5] = {SC_Q, SC_W, SC_E, SC_R, SC_T};
+                for (int i = 0; i < 5; i++)
+                    if (sc == SC[i]) { to_track5(e, i); goto done; }
+            }
+            return FALSE;
+        }
+        if (sc == SC_GRAVE) {                   /* ` : add +1 (Shift: -1), 0..16 */
+            int a = s->state[ST_ADD];
+            s->state[ST_ADD] = (uint8_t)(shift ? (a ? a - 1 : 16) : (a >= 16 ? 0 : a + 1));
+            ed_refresh_controls(e);
+            break;
+        }
+        if (shift) {                            /* Shift + letters: mutes, N, S (2.6) */
+            static const int SC[5] = {SC_Q, SC_W, SC_E, SC_R, SC_T};
+            for (int i = 0; i < 5; i++)
+                if (sc == SC[i]) {
+                    s->state[ST_MUTES] ^= (uint8_t)(1 << i);
+                    if (e->sound) player_sync(s);
+                    ed_refresh_controls(e);
+                    goto done;
+                }
+            if (sc == SC_N) { new_patterns(e, FALSE); break; }
+            if (sc == SC_S) {
+                s->state[ST_SCROLL] = s->state[ST_SCROLL] ? 0 : 0xFF;
+                ed_refresh_controls(e);
+                ed_status(e, "Scroll %s", s->state[ST_SCROLL] ? "on" : "off");
+                break;
+            }
+            return note_key(sc) >= 0;           /* (Shift + a note key: nothing) */
+        }
+        if (note_key(sc) >= 0 && (e->track < 3 ? e->col == YC_NOTE : (e->col == DC_NOTE1 || e->col == DC_NOTE2))) {
+            enter_note(e, sc);
+            break;
+        }
+        if (!enter_digit(e, kv, sc))
+            return note_key(sc) >= 0 || hex_key(kv) >= 0;
+        break;
+    }
+done:
     describe_cursor(e);
     gtk_widget_queue_draw(e->pattern);
     return TRUE;
+}
+
+/* a note key let go: the note it auditioned stops (2.1) */
+static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
+{
+    (void)ctl;
+    Editor *e = data;
+    if (kv == GDK_KEY_Alt_L || kv == GDK_KEY_Alt_R || kv == GDK_KEY_Meta_L || kv == GDK_KEY_ISO_Level3_Shift)
+        e->marking = FALSE;
+    if (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SHIFT_MASK)) return;
+    if (note_key(scancode(code)) >= 0 && e->song->state[ST_OCTAVE] != 8)
+        ed_jam_release(e, e->track, track5(e) == 4);
 }
 
 static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
@@ -523,6 +880,7 @@ GtkWidget *pattern_view_new(Editor *e)
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), draw, v, NULL);
     GtkEventController *k = gtk_event_controller_key_new();
     g_signal_connect(k, "key-pressed", G_CALLBACK(on_key), e);
+    g_signal_connect(k, "key-released", G_CALLBACK(on_release), e);
     gtk_widget_add_controller(area, k);
     GtkGesture *click = gtk_gesture_click_new();
     g_signal_connect(click, "pressed", G_CALLBACK(on_click), v);

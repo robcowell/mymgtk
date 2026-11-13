@@ -20,7 +20,8 @@ typedef struct Editor {
     gboolean dirty;
     gboolean edit;                  /* record: keys write notes */
     int track, col, row;            /* the pattern cursor */
-    int mark_track, mark_row0, mark_row1;   /* marked block (mark_track < 0: none) */
+    int blk_mask, blk_first, blk_last;      /* the block (keys.md 4.4): tracks A B C DMA1 DMA2 as bits 0-4, rows */
+    gboolean marking;                       /* Alt held since the block was started */
     int songpos;                    /* the song editor's cursor */
     int songtrack;
     gboolean ice, timed;            /* Disk Op.'s ICE and Time boxes */
@@ -67,19 +68,25 @@ void ed_reapply_cnf(Editor *e);    /* (Zap: the configuration over the cleared s
 
 GtkWidget *pattern_view_new(Editor *e);
 void pattern_view_redraw(Editor *e);
+void pattern_view_new_patterns(Editor *e, gboolean all);   /* Shift+N / Ctrl+N */
 GtkWidget *song_view_new(Editor *e);
 void song_view_redraw(Editor *e);
 GtkWidget *inst_column_new(Editor *e);      /* the instrument selector and editor (the right of the screen) */
 void inst_panel_refresh(Editor *e);
 GtkWidget *inst_selector_new(Editor *e);    /* (its top: names and banks) */
 int inst_panel_sample(void);                /* the DIGIDRUMS sample slot (0..7) */
+void inst_panel_set_sample(int i);
+void inst_panel_focus_seq(void);            /* the sequence editor takes the keys */
 void ed_refresh_panels(Editor *e);
 /* playback: the replayer in the emulated ST (engine/player.h) */
 void ed_play(Editor *e, gboolean from_top, gboolean pattern);
 void ed_stop(Editor *e);
-void ed_jam(Editor *e, int note, int track, gboolean second);   /* a note as you type it */
+void ed_jam(Editor *e, int note, int track, gboolean second, int inst);   /* a note as you type it */
+void ed_jam_release(Editor *e, int track, gboolean second);              /* its key let go */
+void ed_play_at(Editor *e, gboolean from_top, gboolean pattern, int row);
 void seq_panel_refresh(Editor *e);
 GtkWidget *panels_new(Editor *e);           /* the panel area and the buttons */
 void panels_show(Editor *e, const char *name);
+void panels_disk(Editor *e, gboolean save);   /* Ctrl+F / Ctrl+S: load or save an SNDH */
 
 #endif

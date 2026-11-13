@@ -14,7 +14,7 @@ extern const unsigned int replay_bin167_len;
 enum { S_SONGPOS = 0x00, S_ROW = 0x01, S_CURPATT = 0x04, S_PLAYING = 0x19, S_PATTPLAY = 0x1B, S_NEXTPOS = 0x26,
        S_NEXTPATT = 0x34 };
 /* what the editor changes while the replayer runs */
-static const int LIVE[] = {ST_SPEED, ST_MUTES, ST_JAM, ST_EDITVOL, ST_OCTAVE};
+static const int LIVE[] = {ST_SPEED, ST_MUTES, ST_JAM, ST_EDITVOL, ST_OCTAVE, ST_SCROLL, 0x1A};
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t rate;
@@ -119,12 +119,19 @@ const char *player_load(const MymSong *s)
     return err;
 }
 
-const char *player_play(const MymSong *s, int songpos, bool pattern)
+const char *player_play(const MymSong *s, int songpos, bool pattern) { return player_play_at(s, songpos, pattern, 0); }
+
+const char *player_play_at(const MymSong *s, int songpos, bool pattern, int row)
 {
     if (songpos < 0 || songpos >= MYM_SONGLEN)
         songpos = 0;
     pthread_mutex_lock(&lock);
     const char *err = boot(s, songpos, pattern);
+    if (!err && row > 0) {                  /* (unpacked patterns: a track's row index is the row) */
+        uint8_t *st = state();
+        st[S_ROW] = (uint8_t)row;
+        for (int t = 0; t < 4; t++) st[0x2C + t] = (uint8_t)row;
+    }
     idle = false;
     clock_start = st_cycles();
     clock_held = 0;
@@ -219,6 +226,22 @@ bool player_position(int *songpos, int *row)
 }
 
 bool player_loaded(void) { return loaded; }
+
+void player_poke(int off, uint8_t v)
+{
+    pthread_mutex_lock(&lock);
+    if (loaded && !idle && off >= 0 && off < 64)
+        state()[off] = v;
+    pthread_mutex_unlock(&lock);
+}
+
+int player_peek(int off)
+{
+    pthread_mutex_lock(&lock);
+    int v = loaded && off >= 0 && off < 64 ? state()[off] : -1;
+    pthread_mutex_unlock(&lock);
+    return v;
+}
 
 void player_render(float *out, int frames)
 {

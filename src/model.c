@@ -187,22 +187,6 @@ int mym_pattern_used_max(const MymSong *s)
     return 0;
 }
 
-/* the 'N' key: the next pattern nothing uses and that's empty */
-int mym_first_free_pattern(const MymSong *s, int from)
-{
-    bool used[256] = {0};
-    for (int e = 0; e < MYM_SONGLEN; e++)
-        for (int t = 0; t < MYM_TRACKS; t++)
-            used[s->songlist[e][t]] = true;
-    for (int t = 0; t < MYM_TRACKS; t++)
-        used[s->state[ST_CURPATT + t]] = true;
-    for (int k = 1; k <= MYM_REAL_PATTERNS; k++) {
-        int p = (from + k) % MYM_REAL_PATTERNS;
-        if (!used[p] && mym_pattern_empty(s, p))
-            return p;
-    }
-    return -1;
-}
 
 const char *mym_track_name(int track)
 {

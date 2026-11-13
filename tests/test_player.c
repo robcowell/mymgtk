@@ -69,6 +69,10 @@ int main(void)
     player_note(12 * 5, 1, 0);                 /* a C on track 1 with instrument 1 */
     l = level(0.3);
     CHECK(l > 0.01, "a jammed note sounds (%.4f)", l);
+    player_note(MYM_NOTE_OFF, 0, 0);           /* its key let go */
+    level(0.2);
+    l = level(0.3);
+    CHECK(l < 0.002, "a note off stops it (%.4f)", l);
     /* from a later position */
     int len = s->length ? s->length : 1;
     if (len > 1) {

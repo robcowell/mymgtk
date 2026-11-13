@@ -14,6 +14,12 @@ saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (IC
   the song or a pattern, jam notes as you type, mute tracks, follow playback; checked against Hatari with
   `tools/hatari-compare.sh`.
 
+- **Editing as maxYMiser** (M4): its keys, by their place on the keyboard (Help lists them; `docs/re/keys.md`):
+  notes and drum entry, Add, the Delete/Insert/Backspace variants, track/pattern/block cut, copy and paste with
+  the paste modes and column mask, transposes, jam mode, mutes, unused patterns, the keypad's instruments and
+  the Control panel keys. Zap/Pack's squish; the sequence generator and Morph; the sequence editor's keys; the
+  sample editor (amplify, tune by octave/semitone/eighth, YMise, Start), with samples kept as maxYMiser keeps
+  them. Edits reach the replayer while it plays.
 - **Example songs** (`examples/README.md`, the Examples menu): three tunes written for mymgtk showing square,
   noise and arpeggios, the timer effects (SID, sync-buzzer, PWM), and STe DMA drums; and gwEm's own three
   examples. They're made in code by `tools/mkexamples.c` (`make examples`).

@@ -2,6 +2,7 @@
  * the four tracks. Presets: Backspace the empty pattern, Caps Lock the note-off pattern, Space the jam loop. */
 #include <string.h>
 
+#include "edit.h"
 #include "ui.h"
 
 typedef struct {
@@ -97,6 +98,19 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
     case GDK_KEY_BackSpace: set_cell(e, MYM_PAT_EMPTY); break;
     case GDK_KEY_Caps_Lock: set_cell(e, MYM_PAT_NOTEOFF); break;
     case GDK_KEY_space: set_cell(e, MYM_PAT_LOOP); break;
+    case GDK_KEY_F3: case GDK_KEY_F4: case GDK_KEY_F5: {   /* an entry: cut (to 0), copy, paste (keys.md 4.5) */
+        static uint8_t clip[4];
+        if (kv != GDK_KEY_F5) memcpy(clip, s->songlist[e->songpos], 4);
+        if (kv != GDK_KEY_F4) {
+            ed_checkpoint(e);
+            if (kv == GDK_KEY_F3) memset(s->songlist[e->songpos], 0, 4);
+            else memcpy(s->songlist[e->songpos], clip, 4);
+            ed_set_songpos(e, e->songpos);
+            ed_changed(e);
+        }
+        break;
+    }
+    case GDK_KEY_Escape: case GDK_KEY_Return: gtk_widget_grab_focus(e->pattern); break;
     case GDK_KEY_Insert:                                   /* a position here, the rest down */
         ed_checkpoint(e);
         memmove(s->songlist[e->songpos + 1], s->songlist[e->songpos], (size_t)(MYM_SONGLEN - 1 - e->songpos) * 4);
@@ -112,8 +126,8 @@ static gboolean on_key(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
         ed_changed(e);
         break;
     default: {
-        if (kv == GDK_KEY_n || kv == GDK_KEY_N) {          /* the next unused pattern (manual 5.4) */
-            int p = mym_first_free_pattern(s, *cell < MYM_REAL_PATTERNS ? *cell : 0);
+        if (kv == GDK_KEY_n || kv == GDK_KEY_N) {          /* the lowest unused pattern (manual 5.4, keys.md 7.4) */
+            int p = mym_first_unused_pattern(s);
             if (p >= 0) set_cell(e, (uint8_t)p);
             else ed_status(e, "Every pattern is in use");
             break;

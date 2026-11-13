@@ -105,6 +105,18 @@ for sound.
   mutes, settings live, the pattern following, Normal's play clock saved as the SNDH TIME (as the editor:
   `sub_342cc` writes the clock's three digits). Checked against Hatari (`tools/hatari-compare.sh`): YM writes
   identical, timer periods equal, sound within 0.3 dB. SDL2 output.
+- **M4** (editing parity), 2026-11-13: specs from the disassembly in `docs/re/keys.md`, `squish-seqgen.md`,
+  `samples.md`. Done: the pattern editor's keys (physical positions = ST scancodes), the block (several tracks,
+  marked downwards), track/pattern/block clipboards with paste modes and the column mask (bit 7 = note: mymgtk had
+  it reversed), transposes (last instrument seen, wrap by 108), Delete/Insert/Backspace variants, drum entry,
+  Add, jam mode keys (next position / pattern), mutes, Shift+N / Ctrl+N, keypad instruments, Ctrl panel keys, the
+  sequence editor's keys and N; Zap's devastate (and new songs) with maxYMiser's defaults; squish; the
+  sequence generator and Morph; samples as 32 KiB buffers with Start, and amplify (x sqrt 2, not 1.5 dB),
+  tuning, YMise; edits reaching the replayer while it plays. Guarded where maxYMiser crashes or hangs (Morph on
+  neighbours or across $80, a ramp of length 1, squish with song length 0, sequences pinned by a PWM field).
+  Kept from mymgtk: Ctrl+Z undo (maxYMiser: Zap/Pack), the Zap confirmation.
+- **M4 left:** the song editor's own block keys (Alt+F3-F5 there), Ctrl+L/P/U/V go to the sequence editor rather
+  than to each field, the keypad's ( ) banks (no PC keys), the Adv.Edit mask's "all" toggle.
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against

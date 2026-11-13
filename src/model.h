@@ -125,7 +125,6 @@ bool mym_fx_valid(int c);                      /* 0-9, A-Z */
 const char *mym_fx_help(uint8_t type);         /* one line, or NULL */
 int mym_pattern_used_max(const MymSong *s);    /* formats.md 1.4 (last_used_pattern) */
 bool mym_pattern_empty(const MymSong *s, int pattern);
-int mym_first_free_pattern(const MymSong *s, int from);
 const char *mym_track_name(int track);
 
 #endif

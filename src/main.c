@@ -114,6 +114,8 @@ void ed_set_songpos(Editor *e, int pos)
 void ed_set_edit(Editor *e, gboolean on)
 {
     e->edit = on;
+    e->song->state[0x1A] = on ? 0xFF : 0;     /* (recording: the replayer reads it too) */
+    if (e->sound) player_sync(e->song);
     ed_refresh_controls(e);
 }
 
@@ -156,7 +158,7 @@ void ed_new_song(Editor *e, MymSong *s, const char *path)
     e->path = path ? g_strdup(path) : NULL;
     e->dirty = FALSE;
     e->row = 0;
-    e->mark_track = -1;
+    e->blk_mask = 0;
     if (e->track >= ed_shown_tracks(e))
         e->track = 0;
     g_ptr_array_set_size(e->undo, 0);
@@ -174,14 +176,17 @@ void ed_new_song(Editor *e, MymSong *s, const char *path)
 }
 
 /* ---------------------------------------------------------------- playback */
-void ed_play(Editor *e, gboolean from_top, gboolean pattern)
+void ed_play(Editor *e, gboolean from_top, gboolean pattern) { ed_play_at(e, from_top, pattern, 0); }
+
+void ed_play_at(Editor *e, gboolean from_top, gboolean pattern, int row)
 {
     if (!e->sound) {
         ed_status(e, "No sound output");
         return;
     }
     int pos = from_top ? 0 : e->songpos;
-    const char *err = player_play(e->song, pos, pattern);
+    e->song->state[0x1B] = (uint8_t)(pattern ? 0xFF : 0);
+    const char *err = player_play_at(e->song, pos, pattern, row);
     e->stale = FALSE;
     if (err) {
         ed_status(e, "The replayer stopped: %s", err);
@@ -191,7 +196,7 @@ void ed_play(Editor *e, gboolean from_top, gboolean pattern)
     e->play_seconds = 0;
     gtk_label_set_text(GTK_LABEL(e->time), "0:00");
     e->play_pos = pos;
-    e->play_row = 0;
+    e->play_row = row;
     ed_status(e, pattern ? "Playing the patterns at position %02X" : "Playing the song from position %02X", pos);
     pattern_view_redraw(e);
 }
@@ -205,7 +210,9 @@ void ed_stop(Editor *e)
     song_view_redraw(e);
 }
 
-void ed_jam(Editor *e, int note, int track, gboolean second)
+static int jammed[5];               /* the note each track last auditioned */
+
+void ed_jam(Editor *e, int note, int track, gboolean second, int inst)
 {
     if (!e->sound)
         return;
@@ -213,8 +220,19 @@ void ed_jam(Editor *e, int note, int track, gboolean second)
         player_load(e->song);
         e->stale = FALSE;
     }
-    int inst = track < MYM_YM_TRACKS ? e->song->state[ST_CURINST] : inst_panel_sample() + 1;
-    player_note(note, inst, track < MYM_YM_TRACKS ? track : (second ? 4 : 3));
+    int ch = track < MYM_YM_TRACKS ? track : (second ? 4 : 3);
+    jammed[ch] = note;
+    player_note(note, inst, ch);
+}
+
+/* a note key let go: the track's note stops if it's still the one that key started */
+void ed_jam_release(Editor *e, int track, gboolean second)
+{
+    int ch = track < MYM_YM_TRACKS ? track : (second ? 4 : 3);
+    if (!e->sound || !jammed[ch])
+        return;
+    jammed[ch] = 0;
+    player_note(MYM_NOTE_OFF, 0, ch);
 }
 
 /* follow the replayer: its position, and the pattern scrolling with it (Config's Scroll) */
@@ -317,43 +335,69 @@ gboolean ed_save_cnf(Editor *e)
 }
 
 /* ---------------------------------------------------------------- window-wide keys */
+/* The keys that work whatever has the focus (docs/re/keys.md 5, 6.3, 6.5), except while typing in a text field:
+ * playback and edit mode, jam mode, and maxYMiser's Control + letter panel keys (taken by their place on the
+ * keyboard, as the note keys are). Ctrl+Z is mymgtk's undo (in maxYMiser it opens Zap/Pack). */
 static gboolean window_key(GtkEventControllerKey *c, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
-    (void)c; (void)code;
+    (void)c;
     Editor *e = data;
-    gboolean ctrl = (mods & GDK_CONTROL_MASK) != 0;
-    if (ctrl && (kv == GDK_KEY_z || kv == GDK_KEY_Z)) {
-        if (mods & GDK_SHIFT_MASK) ed_redo(e); else ed_undo(e);
+    gboolean ctrl = (mods & GDK_CONTROL_MASK) != 0, shift = (mods & GDK_SHIFT_MASK) != 0;
+    int sc = code >= 8 ? (int)code - 8 : 0;
+    if (ctrl && sc == 0x2C) {                                /* Z */
+        if (shift) ed_redo(e); else ed_undo(e);
         return TRUE;
     }
-    if (ctrl && (kv == GDK_KEY_y || kv == GDK_KEY_Y)) {
-        ed_redo(e);
-        return TRUE;
-    }
-    if (ctrl && (kv == GDK_KEY_o || kv == GDK_KEY_O || kv == GDK_KEY_s || kv == GDK_KEY_S)) {
-        panels_show(e, "diskop");
-        return TRUE;
-    }
-    /* playback (the editor's help, keys 4/8): not while typing in a text field */
+    if (ctrl && sc == 0x15) { ed_redo(e); return TRUE; }     /* Y */
     GtkWidget *focus = gtk_root_get_focus(GTK_ROOT(e->window));
-    gboolean typing = focus && (GTK_IS_TEXT(focus) || GTK_IS_EDITABLE(focus));
-    if (!typing && (kv == GDK_KEY_Return || kv == GDK_KEY_KP_Enter) && !(mods & GDK_SHIFT_MASK)) {
-        ed_play(e, ctrl, FALSE);                 /* Return: play the song (Ctrl: from the top) */
+    if (focus && (GTK_IS_TEXT(focus) || GTK_IS_EDITABLE(focus)))
+        return FALSE;
+    gboolean in_song = focus == e->songgrid;
+    if (ctrl && !(mods & GDK_ALT_MASK)) {
+        static const struct { uint8_t sc; const char *panel; } P[] = {
+            {0x1E, "advedit"}, {0x30, "about"}, {0x2E, "config"}, {0x20, "diskop"}, {0x12, "seext"},
+            {0x23, "help"}, {0x14, "transps"}, {0x2D, "normal"},
+        };
+        for (size_t i = 0; i < G_N_ELEMENTS(P); i++)
+            if (P[i].sc == sc) { panels_show(e, P[i].panel); return TRUE; }
+        switch (sc) {
+        case 0x21: panels_disk(e, FALSE); return TRUE;           /* F: fast load (an SNDH) */
+        case 0x1F: panels_disk(e, TRUE); return TRUE;            /* S: fast save */
+        case 0x18: gtk_widget_grab_focus(e->songgrid); return TRUE;   /* O: the song editor */
+        case 0x26: case 0x19: case 0x16: case 0x2F: case 0x10:   /* L P U V Q: the sequence editor */
+            inst_panel_focus_seq();
+            return TRUE;
+        case 0x31: pattern_view_new_patterns(e, TRUE); return TRUE;   /* N: four empty patterns */
+        case 0x13: gtk_widget_queue_draw(GTK_WIDGET(e->window)); return TRUE;   /* R: redraw */
+        }
+    }
+    if (kv == GDK_KEY_space && !in_song) {                   /* playing: stop, edit off; else edit on/off */
+        if (e->playing) { ed_stop(e); ed_set_edit(e, FALSE); }
+        else ed_set_edit(e, !e->edit);
         return TRUE;
     }
-    if (!typing && (kv == GDK_KEY_grave || kv == GDK_KEY_asciitilde || kv == GDK_KEY_notsign)) {
-        ed_play(e, FALSE, TRUE);                 /* the key left of 1: play the pattern */
+    if (kv == GDK_KEY_Return && !shift && !in_song) {
+        ed_set_edit(e, FALSE);
+        if (ctrl) { ed_stop(e); ed_set_songpos(e, 0); ed_play(e, TRUE, FALSE); }
+        else if (!e->playing) ed_play(e, FALSE, FALSE);
         return TRUE;
     }
-    if (!typing && kv == GDK_KEY_Shift_R) {      /* Right Shift: record and play the pattern */
-        ed_set_edit(e, TRUE);
-        ed_play(e, ctrl, TRUE);
+    if (sc == 0x2B && !ctrl) {                               /* the # ~ key: play the patterns (Shift: from the row) */
+        if (shift) { if (!e->playing) ed_play_at(e, FALSE, TRUE, e->row); }
+        else ed_play(e, FALSE, TRUE);
+        return TRUE;
+    }
+    if (kv == GDK_KEY_Shift_R) {                             /* Right Shift: record and play the patterns */
+        if (ctrl) ed_play(e, FALSE, TRUE);
+        else if (e->playing) ed_set_edit(e, !e->edit);
+        else { ed_set_edit(e, TRUE); ed_play(e, FALSE, TRUE); }
         return TRUE;
     }
     if (kv == GDK_KEY_F10) {                                 /* jam mode on / off (manual 11) */
-        e->song->state[ST_JAM] = !(mods & GDK_SHIFT_MASK);
+        e->song->state[ST_JAM] = shift ? 0 : 0xFF;
         if (e->sound) player_sync(e->song);
         ed_refresh_controls(e);
+        ed_status(e, "Jam mode %s", shift ? "off" : "on");
         return TRUE;
     }
     return FALSE;
@@ -552,7 +596,7 @@ static void activate(GtkApplication *app, gpointer data)
     ed_refresh_controls(e);
     update_title(e);
     if (e->sound)
-        ed_status(e, "Return plays the song, ` the pattern, Space stops · REC. PTN or Space: record · notes on Z-M and Q-P · F1-F8 octave");
+        ed_status(e, "Return plays the song, # the patterns, Space stops · Space or Right Shift: record · notes on Z-M and Q-P · F1-F8 octave · Help lists the keys");
     else
         ed_status(e, "No sound output (%s)", aerr ? aerr : "SDL");
     gtk_window_present(GTK_WINDOW(e->window));
@@ -581,7 +625,6 @@ static int open_files(GApplication *app, GFile **files, int n, const char *hint,
 int main(int argc, char **argv)
 {
     E.song = mym_new();
-    E.mark_track = -1;
     GDateTime *now = g_date_time_new_now_local();
     g_snprintf(E.year, sizeof E.year, "%04d", g_date_time_get_year(now));
     g_date_time_unref(now);

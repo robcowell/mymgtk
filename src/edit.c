@@ -491,3 +491,116 @@ int mym_seq_morph(MymSong *s, int c, int d)
     }
     return made;
 }
+
+/* ---------------------------------------------------------------- pattern editing, as maxYMiser's keys do it
+ * (docs/re/keys.md 3, 4). Tracks here are maxYMiser's five: 0-2 the YM tracks, 3 and 4 the DMA track's two
+ * channels (bytes 0-2 and 3-5 of its rows). The column mask (state +A) has bit 7 for row byte 0 ... bit 0 for
+ * byte 7; a DMA channel uses bits 7, 6, 5 for its note, sample and volume. */
+static uint8_t *row_of(MymSong *s, const uint8_t pats[4], int t, int r)
+{
+    return mym_row(s, pats[t < 3 ? t : 3], r) + (t == 4 ? 3 : 0);
+}
+
+static int row_bytes(int t) { return t < 3 ? MYM_ROWBYTES : 3; }
+
+void mym_clip_read(MymSong *s, const uint8_t pats[4], int t, int first, int n, uint8_t (*buf)[MYM_ROWBYTES])
+{
+    for (int r = 0; r < n; r++) {
+        memset(buf[r], 0, MYM_ROWBYTES);
+        memcpy(buf[r], row_of(s, pats, t, first + r), (size_t)row_bytes(t));
+    }
+}
+
+void mym_clip_clear(MymSong *s, const uint8_t pats[4], int t, int first, int n, uint8_t mask)
+{
+    for (int r = 0; r < n; r++) {
+        uint8_t *d = row_of(s, pats, t, first + r);
+        for (int i = 0; i < row_bytes(t); i++)
+            if (mask & (0x80 >> i)) d[i] = 0;
+    }
+}
+
+/* one row by the paste mode (state +9): 0 overwrite, 1 overlay (a note brings its whole row; otherwise only
+ * what's there), 2 underlay (a row with a note is kept; otherwise only gaps are filled) */
+static void paste_row(uint8_t *d, const uint8_t *src, int nb, uint8_t mask, int mode)
+{
+    bool note = mask & 0x80;
+    for (int i = 0; i < nb; i++) {
+        if (!(mask & (0x80 >> i))) continue;
+        if (mode == 1) {
+            if ((note && src[0]) || src[i]) d[i] = src[i];
+        } else if (mode == 2) {
+            if (note && d[0]) return;
+            if (!d[i]) d[i] = src[i];
+        } else
+            d[i] = src[i];
+    }
+}
+
+void mym_clip_paste(MymSong *s, const uint8_t pats[4], int t, int first, int n, const uint8_t (*buf)[MYM_ROWBYTES],
+                    uint8_t mask, int mode)
+{
+    for (int r = 0; r < n && first + r < MYM_ROWS; r++)
+        paste_row(row_of(s, pats, t, first + r), buf[r], row_bytes(t), mask, mode);
+}
+
+/* Insert (a blank row at row, the rest down) or Backspace (row-1 removed, the rest up) on one track: a YM
+ * track's whole rows, a DMA channel's three bytes; t = 5: the DMA track's whole rows */
+void mym_rows_shift(MymSong *s, int pattern, int t, int row, bool insert)
+{
+    int off = t == 4 ? 3 : 0, nb = t == 3 || t == 4 ? 3 : MYM_ROWBYTES;     /* (t 0-2, 5: whole rows) */
+    uint8_t (*p)[MYM_ROWBYTES] = s->patterns[pattern & 0xFF];
+    if (insert) {
+        for (int r = MYM_ROWS - 1; r > row; r--) memcpy(p[r] + off, p[r - 1] + off, (size_t)nb);
+        memset(p[row] + off, 0, (size_t)nb);
+    } else if (row > 0) {
+        for (int r = row - 1; r < MYM_ROWS - 1; r++) memcpy(p[r] + off, p[r + 1] + off, (size_t)nb);
+        memset(p[MYM_ROWS - 1] + off, 0, (size_t)nb);
+    }
+}
+
+/* sub_22d6a: semitones (or octaves) on the tracks in mask (5-way), rows first..last of the patterns pats.
+ * inst: the instrument (YM) or sample+1 (DMA) a note must play with, by the last number seen (rows without one
+ * keep it; it carries from track to track), or -1 for all. Notes leaving C-0..G-9 wrap by nine octaves. */
+int mym_transpose_tracks(MymSong *s, const uint8_t pats[4], int mask, int first, int last, int inst_ym, int inst_dma,
+                         bool all, int d)
+{
+    if (last < first) return 0;            /* (maxYMiser runs on for 256 rows here) */
+    int changed = 0, seen = 0, tracks = s->state[ST_DMAMODE] ? 5 : 3;
+    for (int t = 0; t < tracks; t++) {
+        if (!(mask & (1 << t))) continue;
+        int inst = t < 3 ? inst_ym : inst_dma;
+        for (int r = first; r <= last; r++) {
+            uint8_t *row = row_of(s, pats, t, r);
+            if (!all) {
+                if (row[1]) seen = row[1];
+                if (seen != inst) continue;
+            }
+            if (row[0] < MYM_NOTE_C0) continue;
+            int n = row[0] + d;
+            if (n > MYM_NOTE_MAX) n -= 108;
+            else if (n < MYM_NOTE_C0) n += 108;
+            row[0] = (uint8_t)n;
+            changed++;
+        }
+    }
+    return changed;
+}
+
+/* the Transpose panel's Song row (L_22e6a): each song entry's tracks whose pattern hasn't come up before */
+int mym_transpose_song(MymSong *s, int keep, int inst_ym, int inst_dma, bool all, int d)
+{
+    bool seen[256] = {0};
+    int n = 0;
+    for (int e = 0; e < (s->length ? s->length : 256); e++) {
+        int mask = 0;
+        for (int t = 0; t < 4; t++) {
+            int p = s->songlist[e][t];
+            if (seen[p] || p >= MYM_REAL_PATTERNS) continue;
+            seen[p] = true;
+            mask |= t < 3 ? 1 << t : 0x18;
+        }
+        n += mym_transpose_tracks(s, s->songlist[e], mask & keep, 0, MYM_ROWS - 1, inst_ym, inst_dma, all, d);
+    }
+    return n;
+}

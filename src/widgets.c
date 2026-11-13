@@ -9,6 +9,7 @@ typedef struct {
     int base;
     HexChanged cb;
     gpointer data;
+    int (*next)(void);      /* 'N': the next unused number (maxYMiser's N key), or NULL */
 } Hex;
 
 static Hex *hex_of(GtkWidget *w) { return g_object_get_data(G_OBJECT(w), "hex"); }
@@ -77,6 +78,13 @@ static gboolean on_key(GtkEventControllerKey *c, guint kv, guint code, GdkModifi
     case GDK_KEY_Down: commit(w, h->value - 1); return TRUE;
     case GDK_KEY_Page_Up: commit(w, h->value + 16); return TRUE;
     case GDK_KEY_Page_Down: commit(w, h->value - 16); return TRUE;
+    case GDK_KEY_n: case GDK_KEY_N:
+        if (h->next) {
+            int v = h->next();
+            if (v >= 0) commit(w, v);
+            return TRUE;
+        }
+        return FALSE;
     default: return FALSE;
     }
 }
@@ -115,6 +123,8 @@ GtkWidget *hexfield_new(int digits, int lo, int hi, HexChanged cb, gpointer data
     show(w);
     return w;
 }
+
+void hexfield_set_next(GtkWidget *w, int (*next)(void)) { hex_of(w)->next = next; }
 
 void hexfield_set(GtkWidget *w, int value)
 {

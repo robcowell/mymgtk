@@ -196,6 +196,57 @@ int main(void)
     S->seq[34][126] = 4;
     CHECK(!mym_seq_morph(S, 30, 34), "different lengths: nothing");
 
+    /* clipboards: the mask (bit 7 = the note) and the three paste modes */
+    mym_clear_song(S);
+    uint8_t pats[4] = {1, 2, 3, 4};
+    uint8_t *a = mym_row(S, 1, 0), *q = mym_row(S, 2, 0);
+    a[0] = 50; a[1] = 3; a[2] = 5;               /* source: note, instrument, volume */
+    q[0] = 0;  q[1] = 0; q[2] = 9; q[3] = 'A';   /* destination: volume and an effect */
+    uint8_t buf[64][8];
+    mym_clip_read(S, pats, 0, 0, 1, buf);
+    mym_clip_paste(S, pats, 1, 0, 1, (const uint8_t (*)[8])buf, 0xFF, 0);
+    CHECK(q[0] == 50 && q[2] == 5 && q[3] == 0, "overwrite takes every byte");
+    q[0] = 0; q[1] = 0; q[2] = 9; q[3] = 'A';
+    buf[0][0] = 0;                                /* no note: overlay copies only what's there */
+    mym_clip_paste(S, pats, 1, 0, 1, (const uint8_t (*)[8])buf, 0xFF, 1);
+    CHECK(q[1] == 3 && q[2] == 5 && q[3] == 'A', "overlay without a note keeps the effect");
+    q[0] = 40; q[1] = 0; q[2] = 9;
+    mym_clip_paste(S, pats, 1, 0, 1, (const uint8_t (*)[8])buf, 0xFF, 2);
+    CHECK(q[1] == 0 && q[2] == 9, "underlay leaves a row with a note");
+    q[0] = 0; q[1] = 0; q[2] = 9;
+    mym_clip_paste(S, pats, 1, 0, 1, (const uint8_t (*)[8])buf, 0xFF, 2);
+    CHECK(q[1] == 3 && q[2] == 9, "underlay fills the gaps only");
+    memset(q, 0, 8);
+    buf[0][0] = 50;
+    mym_clip_paste(S, pats, 1, 0, 1, (const uint8_t (*)[8])buf, 0x80, 0);
+    CHECK(q[0] == 50 && q[1] == 0, "mask $80: the note only");
+    mym_clip_clear(S, pats, 0, 0, 1, 0x20);
+    CHECK(a[0] == 50 && a[2] == 0, "cut clears the masked volume only");
+    /* a DMA channel: its three bytes, the other channel left alone */
+    uint8_t *d = mym_row(S, 4, 5);
+    d[0] = 60; d[1] = 1; d[3] = 62; d[4] = 2;
+    mym_rows_shift(S, 4, 4, 5, true);
+    CHECK(d[0] == 60 && d[3] == 0 && mym_row(S, 4, 6)[3] == 62 && mym_row(S, 4, 6)[0] == 0,
+          "insert on DMA channel 2 moves only its bytes");
+    mym_rows_shift(S, 4, 4, 6, false);
+    CHECK(d[3] == 62 && d[4] == 2, "backspace brings it back");
+
+    /* transpose: the last instrument seen; wrap by nine octaves */
+    mym_clear_song(S);
+    S->state[ST_DMAMODE] = 0;
+    uint8_t *r0 = mym_row(S, 1, 0), *r1 = mym_row(S, 1, 1), *r2 = mym_row(S, 1, 2);
+    r0[0] = 40; r0[1] = 2; r1[0] = 42; r2[0] = 44; r2[1] = 3;
+    CHECK(mym_transpose_tracks(S, pats, 1, 0, 63, 2, 1, false, 1) == 2, "instrument 2's notes (two)");
+    CHECK(r0[0] == 41 && r1[0] == 43 && r2[0] == 44, "the row without a number counts as instrument 2");
+    r0[0] = 127;
+    mym_transpose_tracks(S, pats, 1, 0, 0, 0, 0, true, 1);
+    CHECK(r0[0] == 20, "127 + 1 wraps to %d", r0[0]);
+    r0[0] = 12;
+    mym_transpose_tracks(S, pats, 1, 0, 0, 0, 0, true, -1);
+    CHECK(r0[0] == 119, "12 - 1 wraps to %d", r0[0]);
+    r0[0] = MYM_NOTE_OFF;
+    CHECK(!mym_transpose_tracks(S, pats, 1, 0, 0, 0, 0, true, 1), "a note off isn't a note");
+
     mym_free(S);
     printf(fails ? "%d failed\n" : "edit: all passed\n", fails);
     return fails != 0;

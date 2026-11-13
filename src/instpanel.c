@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "edit.h"
 #include "format.h"
 #include "ice.h"
 #include "ui.h"
@@ -173,18 +174,72 @@ static void seq_draw(GtkDrawingArea *a, cairo_t *cr, int w, int h, gpointer data
     g_object_unref(lay);
 }
 
+/* maxYMiser's sequence editor keys (docs/re/squish-seqgen.md 4.1): the nibble cursor stays put while typing;
+ * Up/Down wrap (Down past the end goes to the repeat step); Shift+arrows step the nibble under the cursor;
+ * F3/F4/F5 cut, copy and paste one word; Insert/Delete a step; Return or Escape back to the pattern */
+static uint16_t seqclip;
+
 static gboolean seq_key(GtkEventControllerKey *c, guint kv, guint code, GdkModifierType m, gpointer data)
 {
-    (void)c; (void)code; (void)m; (void)data;
+    (void)c; (void)code; (void)data;
     MymSong *s = E->song;
-    int sq = cur_seq();
+    int sq = cur_seq(), len = mym_seq_length(s, sq), rep = mym_seq_repeat(s, sq);
+    uint8_t *q = s->seq[sq];
+    int shift = 4 * (3 - seqdigit);
+    if (len < 1) len = 1;
+    if (seqrow >= len) seqrow = len - 1;
+    if (m & GDK_SHIFT_MASK) {
+        if (kv == GDK_KEY_Up || kv == GDK_KEY_Down || kv == GDK_KEY_Left || kv == GDK_KEY_Right) {
+            if (!sq) return TRUE;
+            ed_checkpoint(E);
+            uint16_t v = mym_seq_word(s, sq, seqrow);
+            int nib = (v >> shift & 15) + (kv == GDK_KEY_Up ? 1 : -1);
+            mym_seq_setword(s, sq, seqrow, (uint16_t)((v & ~(0xF << shift)) | (nib & 15) << shift));
+            ed_changed(E);
+            return TRUE;
+        }
+    }
     switch (kv) {
-    case GDK_KEY_Up: seqrow = MAX(0, seqrow - 1); break;
-    case GDK_KEY_Down: seqrow = MIN(MYM_SEQSTEPS - 1, seqrow + 1); break;
-    case GDK_KEY_Left: seqdigit = MAX(0, seqdigit - 1); break;
-    case GDK_KEY_Right: seqdigit = MIN(3, seqdigit + 1); break;
-    case GDK_KEY_Home: seqrow = 0; break;                       /* (ClrHome / Help: to the start) */
-    case GDK_KEY_End: seqrow = MAX(0, mym_seq_length(s, sq) - 1); break;   /* (Undo: to the end) */
+    case GDK_KEY_Up: seqrow = seqrow ? seqrow - 1 : len - 1; break;
+    case GDK_KEY_Down: seqrow = seqrow + 1 >= len ? rep : seqrow + 1; break;
+    case GDK_KEY_Left: seqdigit = (seqdigit + 3) % 4; break;
+    case GDK_KEY_Right: seqdigit = (seqdigit + 1) % 4; break;
+    case GDK_KEY_Home: case GDK_KEY_Page_Up: seqrow = 0; break;            /* (ClrHome, Help) */
+    case GDK_KEY_End: case GDK_KEY_Page_Down: seqrow = len - 1; break;     /* (Undo) */
+    case GDK_KEY_Return: case GDK_KEY_KP_Enter: case GDK_KEY_Escape:
+        gtk_widget_grab_focus(E->pattern);
+        return TRUE;
+    case GDK_KEY_F4: seqclip = mym_seq_word(s, sq, seqrow); break;
+    case GDK_KEY_F3: case GDK_KEY_F5: case GDK_KEY_Insert: case GDK_KEY_Delete:
+        if (!sq) return TRUE;
+        ed_checkpoint(E);
+        if (kv == GDK_KEY_F3) {
+            seqclip = mym_seq_word(s, sq, seqrow);
+            mym_seq_setword(s, sq, seqrow, 0);
+        } else if (kv == GDK_KEY_F5)
+            mym_seq_setword(s, sq, seqrow, seqclip);
+        else if (kv == GDK_KEY_Insert) {
+            if (len < MYM_SEQSTEPS) {               /* (the step at the cursor is doubled) */
+                q[126] = (uint8_t)(len + 1);
+                for (int i = len; i > seqrow; i--) mym_seq_setword(s, sq, i, mym_seq_word(s, sq, i - 1));
+                if (seqrow < rep) q[127] = (uint8_t)(rep + 1);
+            }
+        } else if (len > 1) {                       /* Delete: the steps after it come up (with the word past the end) */
+            uint8_t old[MYM_SEQBYTES];
+            memcpy(old, q, sizeof old);
+            for (int i = seqrow + 1; i <= len; i++) {
+                q[2 * (i - 1)] = old[2 * i];
+                q[2 * (i - 1) + 1] = old[2 * i + 1];
+            }
+            q[126] = (uint8_t)(len - 1);
+            q[127] = old[127];
+            int was = seqrow;
+            if (seqrow >= len - 1) seqrow--;
+            if (was < rep) q[127]--;
+            if (q[126] <= q[127]) q[127]--;
+        }
+        ed_changed(E);
+        break;
     default: {
         guint u = gdk_keyval_to_upper(kv);
         int hx = u >= '0' && u <= '9' ? (int)(u - '0') : u >= 'A' && u <= 'F' ? (int)(u - 'A' + 10) : -1;
@@ -195,21 +250,22 @@ static gboolean seq_key(GtkEventControllerKey *c, guint kv, guint code, GdkModif
             return TRUE;
         }
         ed_checkpoint(E);
-        int shift = 4 * (3 - seqdigit);
         uint16_t v = mym_seq_word(s, sq, seqrow);
-        v = (uint16_t)((v & ~(0xF << shift)) | hx << shift);
-        mym_seq_setword(s, sq, seqrow, v);
-        if (seqrow >= mym_seq_length(s, sq))
-            s->seq[sq][126] = (uint8_t)(seqrow + 1);
-        if (++seqdigit > 3) {
-            seqdigit = 0;
-            seqrow = MIN(MYM_SEQSTEPS - 1, seqrow + 1);
-        }
+        mym_seq_setword(s, sq, seqrow, (uint16_t)((v & ~(0xF << shift)) | hx << shift));
         ed_changed(E);
     }
     }
     gtk_widget_queue_draw(seqlist);
     return TRUE;
+}
+
+/* N in a sequence number field: the first sequence nothing uses (maxYMiser's sub_3781c) */
+static int unused_seq(void) { return mym_first_unused_sequence(E->song); }
+
+void inst_panel_focus_seq(void)
+{
+    gtk_widget_grab_focus(seqlist);
+    gtk_widget_queue_draw(seqlist);
 }
 
 static void seq_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
@@ -318,6 +374,12 @@ static GtkWidget *drumnum, *drumlen;
 static int drum = 1;
 
 int inst_panel_sample(void) { return drum - 1; }
+
+void inst_panel_set_sample(int i)
+{
+    drum = (i & 7) + 1;
+    inst_panel_refresh(E);
+}
 
 static void drum_changed(GtkWidget *w, int v, gpointer d) { (void)w; (void)d; drum = v; inst_panel_refresh(E); }
 
@@ -575,6 +637,7 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_widget_set_tooltip_text(l, SEQTIP[k]);
         gtk_grid_attach(GTK_GRID(grid), l, c, r, 1, 1);
         seqf[k] = hexfield_new(2, 0, 255, seqfield_changed, GINT_TO_POINTER(k));
+        hexfield_set_next(seqf[k], unused_seq);
         gtk_widget_set_tooltip_text(seqf[k], SEQTIP[k]);
         GtkEventController *fc = gtk_event_controller_focus_new();
         g_signal_connect(fc, "enter", G_CALLBACK(seqfield_focus), GINT_TO_POINTER(k));
@@ -649,9 +712,11 @@ GtkWidget *inst_column_new(Editor *e)
     GtkWidget *sel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_box_append(GTK_BOX(sel), small_label("Sequ"));
     seqnum = hexfield_new(2, 0, 255, seqnum_changed, NULL);
+    hexfield_set_next(seqnum, unused_seq);
     gtk_box_append(GTK_BOX(sel), seqnum);
     gtk_box_append(GTK_BOX(sel), small_label("Dest"));
     seqdest = hexfield_new(2, 0, 255, seqdest_changed, NULL);
+    hexfield_set_next(seqdest, unused_seq);
     gtk_box_append(GTK_BOX(sel), seqdest);
     gtk_box_append(GTK_BOX(sel), flat_button("Cpy", "Copy this sequence to Dest", G_CALLBACK(seq_copy), NULL));
     gtk_box_append(GTK_BOX(sel), flat_button("Clr", "Clear this sequence", G_CALLBACK(seq_clear), NULL));
