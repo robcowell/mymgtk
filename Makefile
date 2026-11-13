@@ -30,7 +30,7 @@ mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 
 # ymonkey (docs/ymonkey.md): a beginner's front end on the same engine
-YMUI := src/ymui.o src/ymarrange.o src/ymstub.o
+YMUI := src/ymui.o src/ymarrange.o src/ymroll.o src/ymstub.o
 ymonkey: $(ENGINE) $(YMUI) src/widgets.o src/audio.o $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 

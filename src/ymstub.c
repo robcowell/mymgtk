@@ -1,14 +1,5 @@
 /* (temporary: the parts of ymonkey still to come) */
 #include "ym.h"
-GtkWidget *roll_view_new(void) { return gtk_label_new("The piano roll"); }
-void roll_view_show(int track, int pos) { (void)track; (void)pos; }
-void roll_view_refresh(void) {}
-void roll_view_tick(int pos, int row, bool playing) { (void)pos; (void)row; (void)playing; }
-void roll_view_instruments_changed(void) {}
-void roll_view_set_instrument(int inst) { (void)inst; }
-int roll_view_instrument(void) { return 1; }
-void roll_view_release_all(void) {}
-void roll_view_midi_note(int note, int velocity) { (void)note; (void)velocity; }
 GtkWidget *sound_view_new(void) { return gtk_label_new("Instruments"); }
 void sound_view_refresh(void) {}
 void sound_view_select(int inst) { (void)inst; }

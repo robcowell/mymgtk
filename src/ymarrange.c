@@ -334,6 +334,8 @@ void arrange_view_tick(int pos, int row, bool playing)
 }
 
 /* ---------------------------------------------------------------- edits */
+static void describe(int t, int pos);
+
 static void edit_place(int t1, int p1, int t2, int p2, bool copy)
 {
     ym_begin();
@@ -344,6 +346,7 @@ static void edit_place(int t1, int p1, int t2, int p2, bool copy)
     }
     ym_edited();
     arrange_select(t2, p2);
+    describe(t2, p2);
 }
 
 static void new_clip(int t, int pos)

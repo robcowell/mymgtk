@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+void midi_set_name(const char *name);               /* before midi_open: the client's name ("mymgtk") */
 bool midi_open(const char **err);
 void midi_close(void);
 bool midi_is_open(void);

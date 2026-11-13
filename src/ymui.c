@@ -10,6 +10,7 @@
 #include "edit.h"
 #include "engine/player.h"
 #include "format.h"
+#include "midi.h"
 #include "widgets.h"
 #include "ym.h"
 
@@ -577,6 +578,83 @@ static void open_in_mymgtk(void)
     launch_mymgtk();
 }
 
+/* ---------------------------------------------------------------- MIDI: notes from a controller */
+static gboolean midi_readable(gint fd, GIOCondition c, gpointer d)
+{
+    (void)fd; (void)c; (void)d;
+    uint8_t m[256];
+    int n;
+    while ((n = midi_read(m, sizeof m)) > 0) {
+        if (n < 3) continue;
+        int kind = m[0] & 0xF0;
+        if (kind == 0x90) roll_view_midi_note(m[1], m[2]);
+        else if (kind == 0x80) roll_view_midi_note(m[1], 0);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static bool connect_input(const char *name, bool on)
+{
+    MidiPort ports[64];
+    int n = midi_list(ports, 64, true);
+    for (int i = 0; i < n; i++)
+        if (!strcmp(ports[i].name, name)) return midi_connect(ports[i].client, ports[i].port, true, on);
+    return false;
+}
+
+static void midi_start(void)
+{
+    const char *err = NULL;
+    midi_set_name("ymonkey");
+    if (!midi_open(&err)) return;
+    struct pollfd fds[8];
+    int n = midi_poll_fds(fds, 8);
+    for (int i = 0; i < n; i++) g_unix_fd_add(fds[i].fd, G_IO_IN, midi_readable, NULL);
+    char *name = setting_get("ymonkey", "midi-input");
+    if (name && name[0] && !connect_input(name, true)) g_printerr("ymonkey: the MIDI input \"%s\" isn't there\n", name);
+    g_free(name);
+}
+
+static void on_midi_chosen(GObject *drop, GParamSpec *p, gpointer d)
+{
+    (void)p; (void)d;
+    guint sel = gtk_drop_down_get_selected(GTK_DROP_DOWN(drop));
+    GtkStringObject *item = gtk_drop_down_get_selected_item(GTK_DROP_DOWN(drop));
+    const char *name = sel && item ? gtk_string_object_get_string(item) : "";
+    char *old = setting_get("ymonkey", "midi-input");
+    if (old && old[0]) connect_input(old, false);
+    g_free(old);
+    if (name[0] && !connect_input(name, true)) ym_toast("That MIDI input couldn't be connected");
+    setting_set("ymonkey", "midi-input", name);
+}
+
+static void choose_midi(void)
+{
+    if (!midi_is_open()) { ym_toast("MIDI isn't available (the ALSA sequencer couldn't be opened)"); return; }
+    AdwDialog *d = adw_alert_dialog_new("MIDI Input", "Notes played on this MIDI controller sound with the current "
+                                        "instrument, and are written into the clip when step entry is on.");
+    MidiPort ports[64];
+    int n = midi_list(ports, 64, true), selected = 0;
+    char *cur = setting_get("ymonkey", "midi-input");
+    GtkStringList *list = gtk_string_list_new(NULL);
+    gtk_string_list_append(list, "Off");
+    for (int i = 0; i < n; i++) {
+        gtk_string_list_append(list, ports[i].name);
+        if (cur && !strcmp(cur, ports[i].name)) selected = i + 1;
+    }
+    if (cur && cur[0] && !selected) {             /* (the saved one stays listed when it isn't plugged in) */
+        gtk_string_list_append(list, cur);
+        selected = n + 1;
+    }
+    g_free(cur);
+    GtkWidget *drop = gtk_drop_down_new(G_LIST_MODEL(list), NULL);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(drop), (guint)selected);
+    g_signal_connect(drop, "notify::selected", G_CALLBACK(on_midi_chosen), NULL);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), drop);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "close", "_Close");
+    adw_dialog_present(d, GTK_WIDGET(ym_window));
+}
+
 /* ---------------------------------------------------------------- quitting */
 static void quit_now(void)
 {
@@ -584,6 +662,7 @@ static void quit_now(void)
     quitting = true;
     roll_view_release_all();
     if (sound) { player_stop(); audio_close(); }
+    midi_close();
     g_application_quit(G_APPLICATION(app));
 }
 
@@ -624,6 +703,7 @@ static void act(GSimpleAction *a, GVariant *param, gpointer data)
     else if (!strcmp(n, "learn")) start_learn();
     else if (!strcmp(n, "welcome")) confirm_discard(start_welcome);
     else if (!strcmp(n, "mymgtk")) open_in_mymgtk();
+    else if (!strcmp(n, "midi")) choose_midi();
     else if (!strcmp(n, "export-audio")) export_audio();
     else if (!strcmp(n, "export-sndh")) export_sndh();
     else if (!strcmp(n, "export-mys")) export_mys_myv();
@@ -632,7 +712,7 @@ static void act(GSimpleAction *a, GVariant *param, gpointer data)
 
 static const GActionEntry actions[] = {
     { "new", act, NULL, NULL, NULL, { 0 } }, { "template", act, NULL, NULL, NULL, { 0 } }, { "open", act, NULL, NULL, NULL, { 0 } }, { "save", act, NULL, NULL, NULL, { 0 } }, { "save-as", act, NULL, NULL, NULL, { 0 } }, { "undo", act, NULL, NULL, NULL, { 0 } },
-    { "redo", act, NULL, NULL, NULL, { 0 } }, { "details", act, NULL, NULL, NULL, { 0 } }, { "learn", act, NULL, NULL, NULL, { 0 } }, { "welcome", act, NULL, NULL, NULL, { 0 } }, { "mymgtk", act, NULL, NULL, NULL, { 0 } },
+    { "redo", act, NULL, NULL, NULL, { 0 } }, { "details", act, NULL, NULL, NULL, { 0 } }, { "learn", act, NULL, NULL, NULL, { 0 } }, { "welcome", act, NULL, NULL, NULL, { 0 } }, { "mymgtk", act, NULL, NULL, NULL, { 0 } }, { "midi", act, NULL, NULL, NULL, { 0 } },
     { "export-audio", act, NULL, NULL, NULL, { 0 } }, { "export-sndh", act, NULL, NULL, NULL, { 0 } }, { "export-mys", act, NULL, NULL, NULL, { 0 } }, { "quit", act, NULL, NULL, NULL, { 0 } },
 };
 
@@ -643,7 +723,7 @@ static GMenuModel *main_menu(void)
         { "_New Song", "win.new" }, { "New Song with a _Beat", "win.template" }, { "_Open…", "win.open" }, { NULL, NULL },
         { "_Save", "win.save" }, { "Save _As…", "win.save-as" }, { "Song _Details…", "win.details" }, { NULL, NULL },
         { "Open in _mymgtk", "win.mymgtk" }, { NULL, NULL },
-        { "_Learn the YM", "win.learn" }, { "_Welcome Screen", "win.welcome" }, { NULL, NULL },
+        { "_Learn the YM", "win.learn" }, { "_Welcome Screen", "win.welcome" }, { "_MIDI Input…", "win.midi" }, { NULL, NULL },
         { "_Quit", "win.quit" }, { NULL, NULL },
     };
     s = g_menu_new();
@@ -722,6 +802,7 @@ static void on_activate(GtkApplication *application, gpointer data)
 
     const char *err = NULL;
     sound = audio_open(&err) != 0;
+    midi_start();
 
     GtkWidget *view = adw_toolbar_view_new();
     GtkWidget *header = adw_header_bar_new();

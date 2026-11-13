@@ -5,12 +5,19 @@
 
 #include <alsa/asoundlib.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <string.h>
 
 static snd_seq_t *seq;
 static int in_port = -1, out_port = -1;
 static snd_midi_event_t *enc, *dec;
 static pthread_mutex_t out_lock = PTHREAD_MUTEX_INITIALIZER;   /* (the audio thread sends too) */
+static char client_name[32] = "mymgtk";
+
+void midi_set_name(const char *name)
+{
+    snprintf(client_name, sizeof client_name, "%s", name);
+}
 
 bool midi_open(const char **err)
 {
@@ -22,10 +29,13 @@ bool midi_open(const char **err)
         seq = NULL;
         return false;
     }
-    snd_seq_set_client_name(seq, "mymgtk");
-    in_port = snd_seq_create_simple_port(seq, "mymgtk in", SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE,
+    char port[48];
+    snd_seq_set_client_name(seq, client_name);
+    snprintf(port, sizeof port, "%s in", client_name);
+    in_port = snd_seq_create_simple_port(seq, port, SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE,
                                          SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
-    out_port = snd_seq_create_simple_port(seq, "mymgtk out", SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,
+    snprintf(port, sizeof port, "%s out", client_name);
+    out_port = snd_seq_create_simple_port(seq, port, SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,
                                           SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
     if (in_port < 0 || out_port < 0 || snd_midi_event_new(256, &enc) < 0 || snd_midi_event_new(256, &dec) < 0) {
         *err = "couldn't create the MIDI ports";
