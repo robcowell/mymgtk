@@ -45,7 +45,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
   none takes the first unused sequence), N for the first unused), its parameters,
   DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed; double-click one to load a sample into it, right-click
   one to copy, paste or clear its sample) and the SEQUENCE
-  EDITOR.
+  EDITOR (right-click a step to insert a step there, a copy of it, or delete it: as Insert and Delete).
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
   each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours, and the

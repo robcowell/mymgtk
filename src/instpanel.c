@@ -415,6 +415,54 @@ static void seq_click(GtkGestureClick *g, int n, double x, double y, gpointer da
     gtk_widget_queue_draw(seqlist);
 }
 
+/* right-click a step: insert a step there (a copy of it, as Insert) or delete it (as Delete) */
+static GtkWidget *step_menu, *step_box;
+
+static void step_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    gtk_popover_popdown(GTK_POPOVER(step_menu));
+    seq_key(NULL, GPOINTER_TO_UINT(d), 0, 0, NULL);
+    gtk_widget_queue_draw(seqlist);
+}
+
+static void step_item(const char *label, guint key, bool on)
+{
+    GtkWidget *b = gtk_button_new_with_label(label);
+    gtk_widget_add_css_class(b, "flat");
+    gtk_widget_set_sensitive(b, on);
+    g_signal_connect(b, "clicked", G_CALLBACK(step_do), GUINT_TO_POINTER(key));
+    gtk_box_append(GTK_BOX(step_box), b);
+}
+
+static void seq_menu_click(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)n; (void)data;
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    seq_click(NULL, 1, x, y, NULL);              /* (the step under the pointer first) */
+    MymSong *s = E->song;
+    int sq = cur_seq(), len = MAX(1, mym_seq_length(s, sq));
+    if (seqrow >= len) seqrow = len - 1;
+    gtk_widget_queue_draw(seqlist);
+    if (!step_menu) {
+        step_menu = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(step_menu), FALSE);
+        step_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_popover_set_child(GTK_POPOVER(step_menu), step_box);
+        gtk_widget_set_parent(step_menu, seqlist);
+    }
+    GtkWidget *c;
+    while ((c = gtk_widget_get_first_child(step_box))) gtk_box_remove(GTK_BOX(step_box), c);
+    char t[48];
+    g_snprintf(t, sizeof t, "Insert a step (a copy of step %02X)", seqrow);
+    step_item(t, GDK_KEY_Insert, sq && len < MYM_SEQSTEPS);
+    g_snprintf(t, sizeof t, "Delete step %02X", seqrow);
+    step_item(t, GDK_KEY_Delete, sq && len > 1);
+    if (!sq) ed_status(E, "Sequence 00 is \"none\": choose a sequence to edit");
+    gtk_popover_set_pointing_to(GTK_POPOVER(step_menu), &(GdkRectangle){(int)x, (int)y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(step_menu));
+}
+
 void seq_panel_refresh(Editor *e)
 {
     (void)e;
@@ -1091,7 +1139,7 @@ GtkWidget *inst_column_new(Editor *e)
     gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(seqlist), 90);
     gtk_widget_set_vexpand(seqlist, TRUE);
     gtk_widget_set_focusable(seqlist, TRUE);
-    gtk_widget_set_tooltip_text(seqlist, "Step, value (hex). Click, then type hex digits; Home/End: start, end");
+    gtk_widget_set_tooltip_text(seqlist, "Step, value (hex). Click, then type hex digits; Home/End: start, end; right-click: insert or delete a step");
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(seqlist), seq_draw, NULL, NULL);
     GtkEventController *k = gtk_event_controller_key_new();
     g_signal_connect(k, "key-pressed", G_CALLBACK(seq_key), NULL);
@@ -1099,6 +1147,10 @@ GtkWidget *inst_column_new(Editor *e)
     GtkGesture *cl = gtk_gesture_click_new();
     g_signal_connect(cl, "pressed", G_CALLBACK(seq_click), NULL);
     gtk_widget_add_controller(seqlist, GTK_EVENT_CONTROLLER(cl));
+    GtkGesture *rcl = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(rcl), GDK_BUTTON_SECONDARY);
+    g_signal_connect(rcl, "pressed", G_CALLBACK(seq_menu_click), NULL);
+    gtk_widget_add_controller(seqlist, GTK_EVENT_CONTROLLER(rcl));
     GtkWidget *lf = gtk_frame_new(NULL);
     gtk_frame_set_child(GTK_FRAME(lf), seqlist);
     gtk_widget_set_vexpand(lf, TRUE);
