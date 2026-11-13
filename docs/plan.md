@@ -116,7 +116,7 @@ for sound.
   neighbours or across $80, a ramp of length 1, squish with song length 0, sequences pinned by a PWM field).
   Kept from mymgtk: Ctrl+Z undo (maxYMiser: Zap/Pack), the Zap confirmation.
 - **M4 left:** the song editor's own block keys (Alt+F3-F5 there), Ctrl+L/P/U/V go to the sequence editor rather
-  than to each field, the keypad's ( ) banks (no PC keys), the Adv.Edit mask's "all" toggle.
+  than to each field, the keypad's ( ) banks (no PC keys).
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against

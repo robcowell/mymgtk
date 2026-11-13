@@ -677,6 +677,14 @@ static void mask_toggled(GtkToggleButton *t, gpointer d)
     else E->song->state[ST_COLMASK] &= (uint8_t)~bit;
 }
 
+/* "all": every column, or none if they all were (state +A: $FF / $01) */
+static void mask_all(GtkButton *b, gpointer d)
+{
+    (void)b; (void)d;
+    E->song->state[ST_COLMASK] = E->song->state[ST_COLMASK] == 0xFF ? 0x01 : 0xFF;
+    ed_refresh_panels(E);
+}
+
 static GtkWidget *advedit_panel(void)
 {
     GtkWidget *b = hbox(10);
@@ -721,6 +729,7 @@ static GtkWidget *advedit_panel(void)
         g_signal_connect(mask[i], "toggled", G_CALLBACK(mask_toggled), GINT_TO_POINTER(i));
         gtk_box_append(GTK_BOX(mk), mask[i]);
     }
+    gtk_box_append(GTK_BOX(mk), flat_button("all", "Every column, or none", G_CALLBACK(mask_all), NULL));
     gtk_box_append(GTK_BOX(right), mk);
     gtk_box_append(GTK_BOX(b), right);
     return b;
