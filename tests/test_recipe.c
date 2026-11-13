@@ -38,6 +38,33 @@ static double level(double seconds)
     return v > 0 ? sqrt(v) : 0;
 }
 
+/* the note's period in samples (from the autocorrelation, up to 25 ms), over 0.2 s of what plays */
+static double period(void)
+{
+    static float m[9600];
+    level(0.05);
+    for (int k = 0; k < 2; k++) {
+        player_render(buf, 4800);
+        for (int i = 0; i < 4800; i++) m[k * 4800 + i] = buf[2 * i] + buf[2 * i + 1];
+    }
+    double mean = 0;
+    for (int i = 0; i < 9600; i++) mean += m[i] / 9600;
+    static double ac[1200];
+    for (int lag = 0; lag < 1200; lag++) {
+        double acc = 0;
+        for (int i = 0; i + lag < 9600; i++) acc += (m[i] - mean) * (m[i + lag] - mean);
+        ac[lag] = acc / (9600 - lag);
+    }
+    /* past the first dip below zero, the highest peak; the first of near-equal ones is the fundamental */
+    int lag = 1;
+    while (lag < 1200 && ac[lag] > 0) lag++;
+    int best = 0;
+    double bv = 0;
+    for (; lag < 1199; lag++)
+        if (ac[lag] >= ac[lag - 1] && ac[lag] >= ac[lag + 1] && ac[lag] > bv * 1.1) { bv = ac[lag]; best = lag; }
+    return best;
+}
+
 static MymSong *fresh(void)
 {
     MymSong *s = mym_new();
@@ -152,6 +179,39 @@ int main(void)
         level(0.3);
         CHECK(l > 0.004, "%s sounds (%.4f)", recipe_presets[i].name, l);
         if (l <= 0.004 || getenv("RECIPE_LEVELS")) printf("  %-22s %.4f\n", recipe_presets[i].name, l);
+    }
+
+    /* the new tone fields round-trip, and drums keep their drop and sample */
+    for (int k = 0; k < 200; k++) {
+        Recipe a = { .kind = RK_TONE, .chordspeed = (uint8_t)(k % 4 + 1), .octave = (int8_t)(k % 5 - 2),
+                     .start = (uint8_t)(k % RS_KINDS), .click = (uint8_t)(k / 5 % 4), .arpdir = (uint8_t)(k / 3 % 3),
+                     .vibspeed = (uint8_t)(k / 7 % 4), .trem = (uint8_t)(k / 11 % 4), .tremspeed = (uint8_t)(k / 13 % 2),
+                     .pwmspeed = (uint8_t)(k / 17 % 4), .noisepitch = (uint8_t)(k % 32), .chord = (uint8_t)(k % 9) }, z;
+        uint8_t p[9];
+        recipe_pack(&a, p);
+        recipe_unpack(p, &z);
+        CHECK(!memcmp(&a, &z, sizeof a), "tone recipe %d round-trips", k);
+    }
+    /* an octave up halves the period: square, and the sync-buzzer (its envelope follows its timer) */
+    {
+        const int which[] = { 0, 8 };            /* Square Lead, Sync-Buzzer Bass */
+        for (size_t w = 0; w < 2; w++) {
+            double per[2];
+            for (int o = 0; o < 2; o++) {
+                Recipe r = recipe_presets[which[w]].r;
+                r.vibdepth = 0;
+                r.octave = (int8_t)o;
+                recipe_build(s, 30, &r, 0, "oct");
+                player_load(s);
+                player_note(36, 30, 0);
+                per[o] = period();
+                player_note(MYM_NOTE_OFF, 0, 0);
+                level(0.3);
+            }
+            double ratio = per[0] / per[1];
+            CHECK(fabs(ratio - 2) < 0.1, "%s an octave up: period %.0f -> %.0f", recipe_presets[which[w]].name, per[0], per[1]);
+            if (getenv("RECIPE_LEVELS")) printf("  %s octave: %.0f -> %.0f\n", recipe_presets[which[w]].name, per[0], per[1]);
+        }
     }
 
     printf("test_recipe: %s\n", fails ? "FAILED" : "ok");

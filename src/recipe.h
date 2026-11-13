@@ -30,7 +30,17 @@ typedef struct {
     uint8_t noisepitch;                /* 0..31 (low: high-pitched hiss) */
     uint8_t drop;                      /* (drums) how fast the pitch falls, 0..15 */
     uint8_t sample;                    /* (RK_DIGI) the sample slot, 1..8 */
+    /* (RK_TONE) more shaping; 0 is always the plain sound, so older recipes read the same */
+    int8_t octave;                     /* -2..+2 octaves (through the arpeggio sequence) */
+    uint8_t start;                     /* the start of the note: RecipeStart */
+    uint8_t click;                     /* ticks of noise as the note starts, 0..3 */
+    uint8_t arpdir;                    /* the chord's order: 0 up, 1 down, 2 up and down */
+    uint8_t vibspeed;                  /* 0 normal, 1 fast, 2 slow, 3 slower */
+    uint8_t trem, tremspeed;           /* tremolo (the volume wobbling): depth 0..3; speed 0 fast, 1 slow */
+    uint8_t pwmspeed;                  /* the pulse-width sweep: 0 normal, 1 fast, 2 slow, 3 slower */
 } Recipe;
+
+typedef enum { RS_PLAIN, RS_BLIP_OCTAVE, RS_BLIP_FIFTH, RS_ZIP, RS_SCOOP, RS_KINDS } RecipeStart;
 
 typedef struct {
     const char *name;
@@ -44,6 +54,7 @@ extern const int recipe_npresets;
 extern const char *const recipe_kind_names[RK_KINDS];
 extern const char *const recipe_timer_names[RT_KINDS];
 extern const char *const recipe_wave_names[RECIPE_WAVES];
+extern const char *const recipe_start_names[RS_KINDS];
 
 /* build recipe r into instrument inst (1..32), named name (NULL: keep the name), recording preset (0: made in
  * the designer, else 1 + its index). Sequences: identical ones are shared, the instrument's own are reused, and

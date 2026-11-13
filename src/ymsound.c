@@ -12,6 +12,9 @@ static GtkWidget *kinddrop, *tonesw, *noisesw, *buzzsw, *wavedrop, *attack, *dec
 static GtkWidget *chorddrop, *chordspeed, *vibdepth, *vibdelay, *timerdrop, *timerdepth, *noisepitch, *drop, *digidrop;
 static GtkWidget *grp_sound, *grp_env, *grp_pitch, *grp_timer, *grp_drum;
 static GtkWidget *row_wave, *row_noisepitch, *row_drop, *row_digi, *row_attack, *row_sustain;
+static GtkWidget *octave, *startdrop, *click, *arpdirdrop, *vibspeeddrop, *trem, *tremspeeddrop, *pwmspeeddrop;
+static GtkWidget *row_click, *row_trem, *row_tremspeed, *row_arpdir, *row_chordspeed, *row_vibspeed, *row_vibdelay,
+                 *row_pwmspeed, *row_timerdepth;
 static int selinst = 1;
 static bool syncing;
 static Recipe cur;
@@ -81,13 +84,21 @@ static void show_rows(void)
     gtk_widget_set_visible(grp_drum, !tone);
     gtk_widget_set_visible(grp_env, cur.kind != RK_DIGI);
     gtk_widget_set_visible(row_wave, tone && (cur.buzzer || cur.timer == RT_SYNCBUZZ));
-    gtk_widget_set_visible(row_noisepitch, (tone && cur.noise) || cur.kind == RK_SNARE || cur.kind == RK_HAT ||
+    gtk_widget_set_visible(row_noisepitch, (tone && (cur.noise || cur.click)) || cur.kind == RK_SNARE || cur.kind == RK_HAT ||
                                                cur.kind == RK_SWEEP || cur.kind == RK_KICK);
     gtk_widget_set_visible(row_drop, cur.kind == RK_KICK || cur.kind == RK_TOM || cur.kind == RK_SNARE);
     gtk_widget_set_visible(row_digi, cur.kind == RK_DIGI);
     gtk_widget_set_visible(row_attack, tone);
     gtk_widget_set_visible(row_sustain, tone);
-    gtk_widget_set_visible(timerdepth, tone && cur.timer != RT_NONE);
+    gtk_widget_set_visible(row_timerdepth, tone && cur.timer != RT_NONE);
+    gtk_widget_set_visible(row_pwmspeed, tone && cur.timer == RT_PWM);
+    gtk_widget_set_visible(row_click, tone && !cur.noise);
+    gtk_widget_set_visible(row_trem, tone);
+    gtk_widget_set_visible(row_tremspeed, tone && cur.trem);
+    gtk_widget_set_visible(row_arpdir, cur.chord != 0);
+    gtk_widget_set_visible(row_chordspeed, cur.chord != 0);
+    gtk_widget_set_visible(row_vibspeed, cur.vibdepth != 0);
+    gtk_widget_set_visible(row_vibdelay, cur.vibdepth != 0);
 }
 
 static void set_scale(GtkWidget *w, int v) { gtk_range_set_value(GTK_RANGE(w), v); }
@@ -130,6 +141,14 @@ static void fill(void)
         set_scale(noisepitch, 31 - cur.noisepitch);
         set_scale(drop, cur.drop);
         gtk_drop_down_set_selected(GTK_DROP_DOWN(digidrop), cur.drop & 1);
+        set_scale(octave, cur.octave);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(startdrop), cur.start);
+        set_scale(click, cur.click);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(arpdirdrop), cur.arpdir);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(vibspeeddrop), cur.vibspeed);
+        set_scale(trem, cur.trem);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(tremspeeddrop), cur.tremspeed);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(pwmspeeddrop), cur.pwmspeed);
         show_rows();
     }
     char *hood = slot_used(selinst) ? recipe_describe(ym_song, selinst) : NULL;
@@ -172,7 +191,7 @@ static void on_drop(GObject *o, GParamSpec *p, gpointer field)
             if (recipe_presets[i].r.kind == cur.kind) { uint8_t s = cur.sample; cur = recipe_presets[i].r; cur.sample = s; break; }
         show_rows();
     }
-    if (field == &cur.timer || field == &cur.chord) show_rows();
+    show_rows();
     rebuild(GTK_WIDGET(o));
 }
 
@@ -208,8 +227,9 @@ static void on_scale(GtkRange *r, gpointer data)
     ScaleField *f = data;
     int v = (int)(gtk_range_get_value(r) + 0.5);
     v = f->inverted ? f->max - v : v;
-    if (*f->field == v) return;
+    if (*f->field == (uint8_t)v) return;
     *f->field = (uint8_t)v;
+    show_rows();
     gtk_widget_queue_draw(envarea);
     rebuild(GTK_WIDGET(r));
 }
@@ -536,6 +556,8 @@ GtkWidget *sound_view_new(void)
     wavedrop = drop_row(grp_sound, "Buzzer shape", (const char *[]){ "Saw down", "Triangle", "Saw up",
                                                                      "Triangle (inverted)", NULL },
                         &cur.wave, NULL, &row_wave);
+    click = scale_row(grp_sound, "Noise click", "Ticks of noise as each note starts: a chiff or a pluck", 0, 3,
+                      &cur.click, false, &row_click);
     noisepitch = scale_row(grp_sound, "Noise pitch", NULL, 0, 31, &cur.noisepitch, true, &row_noisepitch);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(grp_sound));
 
@@ -558,16 +580,31 @@ GtkWidget *sound_view_new(void)
     decay = scale_row(grp_env, "Decay", "How slowly it falls (0: it doesn't)", 0, 15, &cur.decay, false, NULL);
     sustain = scale_row(grp_env, "Sustain", "The volume it holds", 0, 15, &cur.sustain, false, &row_sustain);
     level = scale_row(grp_env, "Loudness", "The whole instrument", 0, 15, &cur.level, true, NULL);
+    trem = scale_row(grp_env, "Tremolo", "The volume wobbling once it settles", 0, 3, &cur.trem, false, &row_trem);
+    tremspeeddrop = drop_row(grp_env, "Tremolo speed", (const char *[]){ "Fast", "Slow", NULL }, &cur.tremspeed, NULL,
+                             &row_tremspeed);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(grp_env));
 
     grp_pitch = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp_pitch), "Pitch");
+    octave = scale_row(grp_pitch, "Octave", "Play it higher or lower than the note", -2, 2, (uint8_t *)&cur.octave,
+                       false, NULL);
+    gtk_scale_add_mark(GTK_SCALE(octave), 0, GTK_POS_BOTTOM, NULL);
+    startdrop = drop_row(grp_pitch, "Start of the note",
+                         (const char *[]){ "Plain", "Blip up an octave", "Blip up a fifth", "Zip down", "Scoop up", NULL },
+                         &cur.start, NULL, NULL);
     chorddrop = drop_row(grp_pitch, "Chord", (const char *[]){ "None", "Major", "Minor", "Sus2", "Sus4", "Diminished",
                                                                "Augmented", "Power", "Octave", NULL },
                          &cur.chord, NULL, NULL);
-    chordspeed = scale_row(grp_pitch, "Chord speed", "Ticks a chord note (1: fastest)", 1, 4, &cur.chordspeed, false, NULL);
+    arpdirdrop = drop_row(grp_pitch, "Chord order", (const char *[]){ "Up", "Down", "Up and down", NULL }, &cur.arpdir,
+                          NULL, &row_arpdir);
+    chordspeed = scale_row(grp_pitch, "Chord speed", "Ticks a chord note (1: fastest)", 1, 4, &cur.chordspeed, false,
+                           &row_chordspeed);
     vibdepth = scale_row(grp_pitch, "Vibrato", "How wide", 0, 15, &cur.vibdepth, false, NULL);
-    vibdelay = scale_row(grp_pitch, "Vibrato delay", "How long before it starts", 0, 15, &cur.vibdelay, false, NULL);
+    vibspeeddrop = drop_row(grp_pitch, "Vibrato speed", (const char *[]){ "Normal", "Fast", "Slow", "Slower", NULL },
+                            &cur.vibspeed, NULL, &row_vibspeed);
+    vibdelay = scale_row(grp_pitch, "Vibrato delay", "How long before it starts", 0, 15, &cur.vibdelay, false,
+                         &row_vibdelay);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(grp_pitch));
 
     grp_timer = adw_preferences_group_new();
@@ -578,7 +615,9 @@ GtkWidget *sound_view_new(void)
     timerdrop = drop_row(grp_timer, "Effect", (const char *[]){ "None", "SID", "Sync-buzzer", "Pulse width (PWM)", NULL },
                          &cur.timer, NULL, NULL);
     timerdepth = scale_row(grp_timer, "Amount", "SID: detune · sync-buzzer: pitch · PWM: sweep", 0, 15, &cur.timerdepth,
-                           false, NULL);
+                           false, &row_timerdepth);
+    pwmspeeddrop = drop_row(grp_timer, "Sweep speed", (const char *[]){ "Normal", "Fast", "Slow", "Slower", NULL },
+                            &cur.pwmspeed, NULL, &row_pwmspeed);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(grp_timer));
 
 

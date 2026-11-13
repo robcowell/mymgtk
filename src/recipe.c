@@ -16,6 +16,11 @@
 const char *const recipe_kind_names[RK_KINDS] = { "Tone", "Kick", "Snare", "Hi-hat", "Tom", "Noise sweep", "Sampled drum" };
 const char *const recipe_timer_names[RT_KINDS] = { "None", "SID", "Sync-buzzer", "Pulse width (PWM)" };
 const char *const recipe_wave_names[RECIPE_WAVES] = { "Saw down", "Triangle", "Saw up", "Triangle (inverted)" };
+const char *const recipe_start_names[RS_KINDS] = { "Plain", "Blip up an octave", "Blip up a fifth",
+                                                   "Zip down from an octave", "Scoop up" };
+static const int8_t start_steps[RS_KINDS][5] = {
+    { 0 }, { 1, 12 }, { 1, 7 }, { 4, 12, 9, 6, 3 }, { 3, -3, -2, -1 },   /* (a count, then semitones a tick) */
+};
 static const uint8_t waves[RECIPE_WAVES] = { 0x8, 0xA, 0xC, 0xE };
 
 /* ---------------------------------------------------------------- presets */
@@ -57,6 +62,19 @@ const RecipePreset recipe_presets[] = {
     { "Sampled Kick", "Drums", "A recorded-style kick played through the YM by a timer (a digidrum).",
       { .kind = RK_DIGI, .sample = 0, .drop = 0 } },
     { "Sampled Snare", "Drums", "A sampled snare, as a digidrum.", { .kind = RK_DIGI, .sample = 0, .drop = 1 } },
+    /* (new presets go at the end: an instrument keeps its preset's number) */
+    { "Chip Lead", "Leads", "Each note starts with a blip an octave up, then a late vibrato: a classic chip lead.",
+      TONE(.decay = 2, .sustain = 11, .start = RS_BLIP_OCTAVE, .vibdepth = 2, .vibdelay = 6) },
+    { "Brass", "Leads", "Swells in and scoops up to the note, with a slow vibrato.",
+      TONE(.attack = 3, .sustain = 12, .start = RS_SCOOP, .vibdepth = 2, .vibdelay = 8, .vibspeed = 2) },
+    { "Zap", "Leads", "A laser zip down onto each note.", TONE(.decay = 1, .sustain = 6, .start = RS_ZIP) },
+    { "Organ", "Leads", "Full and steady, with a tremolo.", TONE(.sustain = 15, .level = 1, .trem = 2) },
+    { "Pluck Bass", "Bass", "An octave down, with a click of noise at the start of each note.",
+      TONE(.decay = 2, .sustain = 6, .octave = -1, .click = 1, .noisepitch = 3) },
+    { "Rolling Major", "Chords", "A major chord played up and down.",
+      TONE(.decay = 2, .sustain = 7, .chord = 1 + CHORD_MAJOR, .arpdir = 2) },
+    { "PWM Pad", "Chords", "Fades in, with a slow pulse-width sweep and a gentle tremolo.",
+      TONE(.attack = 6, .sustain = 11, .timer = RT_PWM, .timerdepth = 10, .pwmspeed = 3, .trem = 1, .tremspeed = 1) },
 };
 const int recipe_npresets = (int)(sizeof recipe_presets / sizeof recipe_presets[0]);
 
@@ -64,14 +82,18 @@ const int recipe_npresets = (int)(sizeof recipe_presets / sizeof recipe_presets[
 void recipe_pack(const Recipe *r, uint8_t o[9])
 {
     o[0] = (uint8_t)((r->kind & 15) | (r->timer & 3) << 4 | (r->wave & 3) << 6);
-    o[1] = (uint8_t)(r->tone | r->noise << 1 | r->buzzer << 2 | ((r->chordspeed ? r->chordspeed - 1 : 0) & 3) << 3);
+    o[1] = (uint8_t)(r->tone | r->noise << 1 | r->buzzer << 2 | ((r->chordspeed ? r->chordspeed - 1 : 0) & 3) << 3 |
+                     (r->pwmspeed & 3) << 5);
     o[2] = (uint8_t)((r->attack & 15) | (r->decay & 15) << 4);
     o[3] = (uint8_t)((r->sustain & 15) | (r->level & 15) << 4);
     o[4] = (uint8_t)((r->chord & 15) | (r->vibdepth & 15) << 4);
     o[5] = (uint8_t)((r->vibdelay & 15) | (r->timerdepth & 15) << 4);
-    o[6] = (uint8_t)(r->noisepitch & 31);
-    o[7] = (uint8_t)((r->drop & 15) | (r->sample & 15) << 4);
-    o[8] = 0;
+    o[6] = (uint8_t)((r->noisepitch & 31) | (r->start & 7) << 5);
+    if (r->kind == RK_TONE)
+        o[7] = (uint8_t)((r->click & 3) | (r->trem & 3) << 2 | (r->tremspeed & 1) << 4);
+    else
+        o[7] = (uint8_t)((r->drop & 15) | (r->sample & 15) << 4);
+    o[8] = (uint8_t)((r->octave & 7) | (r->vibspeed & 3) << 3 | (r->arpdir & 3) << 5);
 }
 
 void recipe_unpack(const uint8_t in[9], Recipe *r)
@@ -95,8 +117,23 @@ void recipe_unpack(const uint8_t in[9], Recipe *r)
     r->vibdelay = in[5] & 15;
     r->timerdepth = in[5] >> 4;
     r->noisepitch = in[6] & 31;
-    r->drop = in[7] & 15;
-    r->sample = in[7] >> 4;
+    r->pwmspeed = in[1] >> 5 & 3;
+    r->start = in[6] >> 5;
+    if (r->start >= RS_KINDS) r->start = 0;
+    if (r->kind == RK_TONE) {
+        r->click = in[7] & 3;
+        r->trem = in[7] >> 2 & 3;
+        r->tremspeed = in[7] >> 4 & 1;
+    } else {
+        r->drop = in[7] & 15;
+        r->sample = in[7] >> 4;
+    }
+    r->octave = (int8_t)((in[8] & 7) ^ 4) - 4;          /* (3 bits, signed) */
+    if (r->octave < -2) r->octave = -2;
+    if (r->octave > 2) r->octave = 2;
+    r->vibspeed = in[8] >> 3 & 3;
+    r->arpdir = in[8] >> 5 & 3;
+    if (r->arpdir > 2) r->arpdir = 0;
 }
 
 /* the 9 parameter bytes: record 25-31 and 42-43 */
@@ -202,12 +239,21 @@ static void seq_free(MymSong *s, int n)
 /* the volume envelope: up over attack ticks, then down a step every decay ticks to the sustain, held */
 static void envelope(Seq *v, const Recipe *r)
 {
+    int tn = r->trem ? (r->tremspeed ? 12 : 6) : 0, max = MYM_SEQSTEPS - tn;
     for (int i = 1; i <= r->attack; i++) seq_add(v, (15 * i + r->attack / 2) / r->attack);
     if (!r->attack) seq_add(v, 15);
     if (r->decay)
-        for (int lvl = 14; lvl >= r->sustain && v->len < MYM_SEQSTEPS; lvl--)
-            for (int k = 0; k < r->decay && v->len < MYM_SEQSTEPS; k++) seq_add(v, lvl);
+        for (int lvl = 14; lvl >= r->sustain && v->len < max; lvl--)
+            for (int k = 0; k < r->decay && v->len < max; k++) seq_add(v, lvl);
     v->rep = v->len - 1;
+    if (!tn) return;
+    /* the tremolo: down from the level held and back, over and over */
+    int hold = v->w[v->len - 1], depth = 2 * r->trem;
+    v->rep = v->len;
+    for (int i = 0; i < tn; i++) {
+        int x = hold - (int)lround(depth * (1 - cos(2 * M_PI * i / tn)) / 2);
+        seq_add(v, x < 0 ? 0 : x);
+    }
 }
 
 static const int8_t chord_steps[CHORD_KINDS][3] = {
@@ -236,27 +282,49 @@ static void make(const Recipe *r, Built *b)
         uint8_t dt = (uint8_t)((r->tone ? DT_SQUARE : 0) | (r->buzzer ? DT_BUZZER : 0) | (r->timer ? DT_TIMER : 0));
         int t = r->timer == RT_SID ? 0x5 : r->timer == RT_SYNCBUZZ ? 0xB : r->timer == RT_PWM ? 0x9 : 0;
         bool buzz = r->buzzer || r->timer == RT_SYNCBUZZ;
+        /* (the arpeggio and vibrato move the sync-buzzer's envelope with its timer) */
+        uint8_t dtp = (uint8_t)(dt | (r->timer == RT_SYNCBUZZ ? DT_BUZZER : 0));
         envelope(vol, r);
         b->has[SEQ_VOL] = true;
-        seq_add(mix, (r->noise ? 0x1000 : 0) | (r->tone ? 0x100 : 0) | (buzz ? 0x10 : 0) | t);
+        int mixw = (r->noise ? 0x1000 : 0) | (r->tone ? 0x100 : 0) | (buzz ? 0x10 : 0) | t;
+        for (int i = 0; i < (r->noise ? 0 : r->click); i++) seq_add(mix, mixw | 0x1000);
+        seq_add(mix, mixw);
+        mix->rep = mix->len - 1;
         b->has[SEQ_MIX] = true;
-        if (r->noise) { seq_add(noise, r->noisepitch); b->has[SEQ_NOISE] = true; }
+        if (r->noise || r->click) { seq_add(noise, r->noisepitch); b->has[SEQ_NOISE] = true; }
         in[IN_BUZZWAVE] = waves[r->wave & 3];
         in[IN_PORTA] = dt;
+        /* the arpeggio: the start of the note, then the chord (or the note), all shifted by the octave */
+        int oct = 12 * r->octave;
+        const int8_t *st = start_steps[r->start < RS_KINDS ? r->start : 0];
+        for (int i = 1; i <= st[0]; i++) seq_add(arp, (uint16_t)(int16_t)(st[i] + oct));
+        arp->rep = arp->len;
         if (r->chord) {
-            in[IN_ARP] = dt;
             const int8_t *c = chord_steps[(r->chord - 1) % CHORD_KINDS];
-            for (int k = 0; k < 3 && c[k] >= 0; k++)
-                for (int i = 0; i < (r->chordspeed ? r->chordspeed : 1); i++) seq_add(arp, (uint16_t)(int16_t)c[k]);
+            int n = c[2] >= 0 ? 3 : 2, order[4], no = 0;
+            for (int k = 0; k < n; k++) order[no++] = r->arpdir == 1 ? c[n - 1 - k] : c[k];
+            if (r->arpdir == 2 && n == 3) order[no++] = c[1];
+            for (int k = 0; k < no; k++)
+                for (int i = 0; i < (r->chordspeed ? r->chordspeed : 1); i++) seq_add(arp, (uint16_t)(int16_t)(order[k] + oct));
+        } else
+            seq_add(arp, (uint16_t)(int16_t)oct);
+        if (r->chord || st[0] || oct) {
+            in[IN_ARP] = dtp;
             b->has[SEQ_ARP] = true;
         }
         if (r->vibdepth) {
-            in[IN_VIB] = dt;
+            in[IN_VIB] = dtp;
             for (int i = 0; i < r->vibdelay * 2; i++) seq_add(vib, 0);
             int a = r->vibdepth, h = (a + 1) / 2;
             vib->rep = vib->len;
-            int shape[8] = { 0, h, a, h, 0, -h, -a, -h };
-            for (int i = 0; i < 8; i++) seq_add(vib, (uint16_t)(int16_t)shape[i]);
+            if (!r->vibspeed) {
+                int shape[8] = { 0, h, a, h, 0, -h, -a, -h };
+                for (int i = 0; i < 8; i++) seq_add(vib, (uint16_t)(int16_t)shape[i]);
+            } else {
+                static const int lens[4] = { 8, 4, 16, 32 };
+                int n = lens[r->vibspeed & 3];
+                for (int i = 0; i < n; i++) seq_add(vib, (uint16_t)(int16_t)lround(a * sin(2 * M_PI * i / n)));
+            }
             b->has[SEQ_VIB] = true;
         }
         if (r->timer == RT_SID) {
@@ -272,9 +340,10 @@ static void make(const Recipe *r, Built *b)
             in[IN_DETCOARSE] = (uint8_t)(12 + r->timerdepth);     /* the envelope above the note (19: an octave and a fifth) */
         } else if (r->timer == RT_PWM) {
             in[IN_PULSEWIDTH] = 0x40;
-            int depth = 4 + r->timerdepth * 4;
-            for (int i = 0; i <= 12; i++) seq_add(pwm, depth * i / 12);
-            for (int i = 11; i > 0; i--) seq_add(pwm, depth * i / 12);
+            static const int lens[4] = { 12, 6, 24, 31 };
+            int depth = 4 + r->timerdepth * 4, n = lens[r->pwmspeed & 3];
+            for (int i = 0; i <= n; i++) seq_add(pwm, depth * i / n);
+            for (int i = n - 1; i > 0; i--) seq_add(pwm, depth * i / n);
             b->has[SEQ_PWM] = true;
         }
         break;

@@ -52,7 +52,13 @@ song in mymgtk when you want more control.
     can be undone.
   - Below the list is the selected instrument's **designer**: the kind of sound (tone or a drum), what sounds
     (square, noise, buzzer), the volume envelope (attack, decay, sustain, loudness), a chord, vibrato, and a
-    timer effect (SID, sync-buzzer, pulse width).
+    timer effect (SID, sync-buzzer, pulse width). A tone has more:
+    - **Noise click:** a tick or more of noise as each note starts (a chiff, a pluck).
+    - **Tremolo:** the volume wobbling once it settles, fast or slow.
+    - **Octave:** up or down two octaves.
+    - **Start of the note:** a blip up an octave or a fifth, a zip down from an octave, or a scoop up.
+    - **Chord order:** up, down, or up and down.
+    - **Vibrato speed** and the pulse width's **sweep speed**.
   - **Under the Hood** shows what the instrument is in maxYMiser's terms: its fields and sequences.
   - An instrument made or changed in mymgtk or maxYMiser shows as **Custom**. ymonkey plays it as it is; you
     can rename it, or replace it with a preset.
@@ -111,14 +117,18 @@ The parameter bytes (record 25-31, 42-43):
 | byte | bits |
 |---|---|
 | 0 | kind (0 tone, 1 kick, 2 snare, 3 hi-hat, 4 tom, 5 noise sweep, 6 sampled drum) · timer effect << 4 (0 none, 1 SID, 2 sync-buzzer, 3 PWM) · buzzer shape << 6 (8, A, C, E) |
-| 1 | square · noise << 1 · buzzer << 2 · (chord speed - 1) << 3 |
+| 1 | square · noise << 1 · buzzer << 2 · (chord speed - 1) << 3 · PWM sweep speed << 5 |
 | 2 | attack · decay << 4 |
 | 3 | sustain · attenuation << 4 |
 | 4 | chord (0 none, 1 + the roll's chord type) · vibrato depth << 4 |
 | 5 | vibrato delay · timer amount << 4 |
-| 6 | noise pitch (0-31) |
-| 7 | pitch drop (drums; sampled drum: 0 kick, 1 snare) · sample slot << 4 |
-| 8 | 0 |
+| 6 | noise pitch (0-31) · start of the note << 5 (0 plain, 1 octave blip, 2 fifth blip, 3 zip down, 4 scoop up) |
+| 7 | drums: pitch drop (sampled drum: 0 kick, 1 snare) · sample slot << 4; a tone: noise click ticks · tremolo << 2 · tremolo slow << 4 |
+| 8 | octave (3 bits, signed) · vibrato speed << 3 (0 normal, 1 fast, 2 slow, 3 slower) · chord order << 5 (0 up, 1 down, 2 up and down) |
+
+Every one of these is 0 for the plain sound, so a recipe saved before they existed reads the same. The octave and
+the start of the note go in the arpeggio sequence (the start's steps, then the chord or the note, from which it
+repeats). On a sync-buzzer the arpeggio and vibrato also move the envelope, so it keeps its pitch to the timer.
 
 The UI files are `src/ym*.c`:
 
