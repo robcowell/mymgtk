@@ -447,7 +447,7 @@ static const char *CSS =
     "  border: 1px solid #3a4d76; border-bottom-color: #121a2c; box-shadow: inset 0 1px rgba(255,255,255,0.08);"
     "  font-weight: bold; }"
     "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):hover { background-image: linear-gradient(to bottom, #34497a, #263859); }"
-    "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):active, button:checked {"
+    "button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):active, button:not(.flat):not(.image-button):not(.titlebutton):not(.minimize):not(.maximize):not(.close):checked {"
     "  background-image: none; background-color: #3d6fb8; color: #ffffff; }"
     "button.destructive-action { background-image: none; background-color: #a8423a; color: #ffffff; }"
     "headerbar button { font-weight: bold; }"
@@ -460,7 +460,9 @@ static const char *CSS =
     "checkbutton check:checked { background-color: #3d6fb8; border-color: #8ab6ff; color: #ffffff; }"
     ".inst-names { background-color: #0c1220; }"
     ".inst-names row { min-height: 0; padding: 1px 0; color: #eaf2ff; }"
-    ".inst-names row:selected { background-color: #3d6fb8; color: #ffffff; }"
+    ".inst-names row:selected { background-color: rgba(61,111,184,0.75); color: #ffffff; }"
+    ".inst-num { padding: 0 6px; color: #b8c8e8; }"
+    ".inst-names row:selected .inst-num { background-color: #3d6fb8; color: #ffffff; font-weight: bold; }"
     "dropdown > button { font-weight: normal; }"
     "textview, textview text { background-color: #0c1220; color: #cfe0ff; }";
 

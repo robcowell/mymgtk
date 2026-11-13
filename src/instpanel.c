@@ -546,7 +546,7 @@ void inst_panel_refresh(Editor *e)
         g_snprintf(num, sizeof num, "%02X", n);
         GtkWidget *l = gtk_label_new(num);
         gtk_widget_add_css_class(l, "monospace");
-        gtk_widget_set_margin_start(l, 6);
+        gtk_widget_add_css_class(l, "inst-num");
         gtk_box_append(GTK_BOX(row), l);
         GtkWidget *en = gtk_editable_label_new(name);
         gtk_widget_set_hexpand(en, TRUE);
