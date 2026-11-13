@@ -103,10 +103,12 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
         char num[3];
         if (p < MYM_REAL_PATTERNS) g_snprintf(num, 3, "%02X", p);
         else g_strlcpy(num, p == MYM_PAT_NOTEOFF ? "==" : p == MYM_PAT_LOOP ? "<>" : "--", 3);
-        fill(cr, muted ? C_HEAD_MUTED : C_HEAD, 1, track_x(t) * cw - GAP / 2.0 * cw, 0, (track_chars(t) + GAP) * cw, ch);
+        gboolean here = t == e->track;           /* the cursor's channel: its header lit */
+        fill(cr, here ? C_CURSOR_ROW : muted ? C_HEAD_MUTED : C_HEAD, 1, track_x(t) * cw - GAP / 2.0 * cw, 0,
+             (track_chars(t) + GAP) * cw, ch);
         char head[160];
-        g_snprintf(head, sizeof head, "<span foreground='#CFE0FF' weight='bold'>%-*s</span><span foreground='%s'>%s</span>",
-                   track_chars(t) - 2, name, muted ? F_OFF : F_VOL, num);
+        g_snprintf(head, sizeof head, "<span foreground='%s' weight='bold'>%-*s</span><span foreground='%s'>%s</span>",
+                   here ? "#FFFFFF" : F_TEXT, track_chars(t) - 2, name, muted ? F_OFF : here ? "#FFE3A8" : F_VOL, num);
         pango_layout_set_markup(lay, head, -1);
         cairo_move_to(cr, track_x(t) * cw, 0);
         pango_cairo_show_layout(cr, lay);
@@ -117,10 +119,14 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
         static const char *D_NAMES[] = {"Nt", "S", "V", "Nt", "S", "V"}, *D_COLS[] = {F_NOTE, F_INST, F_VOL, F_NOTE, F_INST, F_VOL};
         static const int D_AT[] = {DC_NOTE1, DC_SMP1, DC_VOL1, DC_NOTE2, DC_SMP2, DC_VOL2};
         int nf = t < 3 ? 5 : 6;
+        /* the field the cursor is in: its name bright */
+        int cur = !here ? -1 : t < 3 ? (e->col == YC_NOTE ? 0 : e->col <= YC_INST2 ? 1 : e->col == YC_VOL ? 2 :
+                                         e->col <= YC_FX1V2 ? 3 : 4) : e->col;
         for (int k = 0; k < nf; k++) {
-            char lab[80];
-            g_snprintf(lab, sizeof lab, "<span foreground='%s' alpha='70%%'>%s</span>",
-                       t < 3 ? YM_COLS[k] : D_COLS[k], t < 3 ? YM_NAMES[k] : D_NAMES[k]);
+            char lab[96];
+            g_snprintf(lab, sizeof lab, "<span foreground='%s' alpha='%s' weight='%s'>%s</span>",
+                       t < 3 ? YM_COLS[k] : D_COLS[k], k == cur ? "100%" : "60%", k == cur ? "bold" : "normal",
+                       t < 3 ? YM_NAMES[k] : D_NAMES[k]);
             pango_layout_set_markup(lay, lab, -1);
             int lw, lh;
             pango_layout_get_pixel_size(lay, &lw, &lh);
