@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "format.h"
+#include "ice.h"
 #include "ui.h"
 #include "widgets.h"
 
@@ -320,23 +321,18 @@ int inst_panel_sample(void) { return drum - 1; }
 
 static void drum_changed(GtkWidget *w, int v, gpointer d) { (void)w; (void)d; drum = v; inst_panel_refresh(E); }
 
+/* Len: only the length word changes; a longer sample takes in what its buffer holds past the old end, as in
+ * maxYMiser (docs/re/samples.md 9) */
 static void drumlen_changed(GtkWidget *w, int v, gpointer d)
 {
     (void)w; (void)d;
     if (loading) return;
-    MymSong *s = E->song;
-    int i = drum - 1;
     ed_checkpoint(E);
-    if ((uint32_t)v > s->samplelen[i]) {
-        s->sample[i] = realloc(s->sample[i], v ? (size_t)v : 1);
-        memset(s->sample[i] + s->samplelen[i], 0, (size_t)v - s->samplelen[i]);
-        s->samplelen[i] = (uint32_t)v;
-    }
-    s->digiparams[i][0] = (uint8_t)(v >> 8);
-    s->digiparams[i][1] = (uint8_t)v;
+    mym_set_sample_len(E->song, drum - 1, (uint32_t)v);
     ed_changed(E);
 }
 
+/* Lod: the file (depacked if it's ICE-packed) into a cleared buffer, up to $7FFF bytes (samples.md 9) */
 static void drum_loaded(GObject *src, GAsyncResult *res, gpointer d)
 {
     (void)d;
@@ -345,21 +341,30 @@ static void drum_loaded(GObject *src, GAsyncResult *res, gpointer d)
     file_dialog_used(f);
     gsize n = 0;
     char *bytes = NULL;
-    if (!g_file_load_contents(f, NULL, &bytes, &n, NULL, NULL)) { g_object_unref(f); return; }
+    if (!g_file_load_contents(f, NULL, &bytes, &n, NULL, NULL) || !n) {
+        ed_status(E, "Sample %d: couldn't read the file (or it's empty)", drum);
+        g_free(bytes);
+        g_object_unref(f);
+        return;
+    }
+    const uint8_t *data = (const uint8_t *)bytes;
+    uint8_t *unpacked = NULL;
+    if (n >= 4 && !memcmp(bytes, "ICE!", 4)) {
+        size_t raw;
+        unpacked = ice_depack(data, n, &raw);
+        if (unpacked) { data = unpacked; n = raw; }
+    }
     MymSong *s = E->song;
     int i = drum - 1;
     if (n > MYM_SAMPLE_MAX) n = MYM_SAMPLE_MAX;
     ed_checkpoint(E);
-    free(s->sample[i]);
-    s->sample[i] = malloc(n ? n : 1);
-    memcpy(s->sample[i], bytes, n);
-    s->samplelen[i] = (uint32_t)n;
-    s->sampletail[i] = 0;
-    s->digiparams[i][0] = (uint8_t)(n >> 8);
-    s->digiparams[i][1] = (uint8_t)n;
+    mym_sample_clear(s, i);
+    memcpy(mym_sample_buf(s, i), data, n);
+    mym_set_sample_len(s, i, (uint32_t)n);
     ed_changed(E);
     inst_panel_refresh(E);
     ed_status(E, "Sample %d: %zu bytes (signed 8-bit, headerless)", drum, (size_t)n);
+    free(unpacked);
     g_free(bytes);
     g_object_unref(f);
 }
@@ -372,6 +377,7 @@ static void drum_load(GtkButton *b, gpointer d)
     g_object_unref(fd);
 }
 
+/* Sav: the sample's bytes from its Start, nothing else (ICE-packed if Disk Op.'s ICE is ticked) */
 static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
 {
     (void)d;
@@ -380,14 +386,21 @@ static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
     file_dialog_used(f);
     MymSong *s = E->song;
     int i = drum - 1;
-    uint32_t n = (uint32_t)(s->digiparams[i][0] << 8 | s->digiparams[i][1]);
-    if (n > s->samplelen[i]) n = s->samplelen[i];
+    uint32_t n = mym_sample_len(s, i);
     char *path = g_file_get_path(f);
-    Buf b = {(uint8_t *)s->sample[i], n, n};
+    Buf b = {(uint8_t *)mym_sample(s, i), n, n};
+    uint8_t *packed = NULL;
+    if (E->ice) {
+        size_t pn;
+        packed = ice_pack(b.data, b.len, &pn);
+        b.data = packed;
+        b.len = b.cap = pn;
+    }
     if (mym_write_file(path, &b))
         ed_status(E, "Sample %d saved", drum);
     else
         ed_status(E, "Sample %d couldn't be saved", drum);
+    free(packed);
     g_free(path);
     g_object_unref(f);
 }
@@ -395,22 +408,21 @@ static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
 static void drum_save(GtkButton *b, gpointer d)
 {
     (void)b; (void)d;
+    if (!mym_sample_len(E->song, drum - 1)) {          /* (maxYMiser ignores Sav on an empty sample) */
+        ed_status(E, "Sample %d is empty", drum);
+        return;
+    }
     GtkFileDialog *fd = file_dialog_new("Save the sample", NULL);
     gtk_file_dialog_save(fd, GTK_WINDOW(E->window), NULL, drum_saved, NULL);
     g_object_unref(fd);
 }
 
+/* Clr: length 0, Start 0, the whole buffer zeroed */
 static void drum_clear(GtkButton *b, gpointer d)
 {
     (void)b; (void)d;
-    MymSong *s = E->song;
-    int i = drum - 1;
     ed_checkpoint(E);
-    free(s->sample[i]);
-    s->sample[i] = NULL;
-    s->samplelen[i] = 0;
-    s->sampletail[i] = 0;
-    memset(s->digiparams[i], 0, 4);
+    mym_sample_clear(E->song, drum - 1);
     ed_changed(E);
     inst_panel_refresh(E);
 }

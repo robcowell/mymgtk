@@ -171,9 +171,9 @@ int main(void)
         level(0.3);
         l = level(1);
         CHECK(l < 0.002, "its volume sequence is 0 now: %.4f", l);
-        x->samplelen[0]++;
+        mym_set_sample_len(x, 0, mym_sample_len(x, 0) + 1);
         CHECK(!player_update(x), "a sample's length can't change live");
-        x->samplelen[0]--;
+        mym_set_sample_len(x, 0, mym_sample_len(x, 0) - 1);
         mym_free(x);
     }
     CHECK(!player_error()[0], "no crash: %s", player_error());

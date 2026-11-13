@@ -17,3 +17,4 @@ src/replay_bin.c
 tests/test_player
 tools/mkexamples
 tests/test_examples
+tests/test_edit

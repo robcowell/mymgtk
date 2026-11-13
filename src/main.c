@@ -14,20 +14,30 @@
 
 static Editor E;
 
-/* ---------------------------------------------------------------- undo (snapshots, as GoatTracker compares them) */
+/* ---------------------------------------------------------------- undo (snapshots, as GoatTracker compares them)
+ * A snapshot is the song with its sample memory in a shared block: snapshots taken while the samples don't change
+ * share one copy (the 8 x 32 KiB buffers would otherwise be most of every snapshot). */
+static int8_t *last_digimem;          /* the newest snapshot's block (a GRcBox; this holds a reference too) */
+
 static MymSong *snapshot(const MymSong *s)
 {
     MymSong *c = g_memdup2(s, sizeof *s);
-    for (int i = 0; i < MYM_SAMPLES; i++)                   /* (each snapshot owns copies of the samples) */
-        c->sample[i] = s->sample[i] ? g_memdup2(s->sample[i], s->samplelen[i] ? s->samplelen[i] : 1) : NULL;
+    if (last_digimem && !memcmp(last_digimem, s->digimem, MYM_DIGIMEM))
+        c->digimem = g_rc_box_acquire(last_digimem);
+    else {
+        c->digimem = g_rc_box_alloc(MYM_DIGIMEM);
+        memcpy(c->digimem, s->digimem, MYM_DIGIMEM);
+        if (last_digimem)
+            g_rc_box_release(last_digimem);
+        last_digimem = g_rc_box_acquire(c->digimem);
+    }
     return c;
 }
 
 static void snapshot_free(gpointer p)
 {
     MymSong *c = p;
-    for (int i = 0; i < MYM_SAMPLES; i++)
-        g_free(c->sample[i]);
+    g_rc_box_release(c->digimem);
     g_free(c);
 }
 
@@ -45,16 +55,7 @@ static void swap_in(Editor *e, GPtrArray *from, GPtrArray *to)
         return;
     MymSong *old = g_ptr_array_steal_index(from, from->len - 1);
     g_ptr_array_add(to, snapshot(e->song));
-    for (int i = 0; i < MYM_SAMPLES; i++) {                 /* (the song's samples are malloc'd) */
-        free(e->song->sample[i]);
-        e->song->sample[i] = NULL;
-    }
-    memcpy(e->song, old, sizeof *old);
-    for (int i = 0; i < MYM_SAMPLES; i++) {
-        e->song->sample[i] = old->sample[i] ? malloc(old->samplelen[i] ? old->samplelen[i] : 1) : NULL;
-        if (old->sample[i])
-            memcpy(e->song->sample[i], old->sample[i], old->samplelen[i]);
-    }
+    mym_copy(e->song, old);
     snapshot_free(old);
     ed_changed(e);
     inst_panel_refresh(e);

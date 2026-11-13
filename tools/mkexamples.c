@@ -148,17 +148,13 @@ static double noise(void)
 
 static void sample(int slot, const float *x, uint32_t n)
 {
-    int8_t *d = malloc(n);
+    mym_sample_clear(S, slot);
+    int8_t *d = mym_sample(S, slot);
     for (uint32_t k = 0; k < n; k++) {
         double v = round(x[k] * 127.0);
         d[k] = (int8_t)(v > 127 ? 127 : v < -127 ? -127 : v);
     }
-    free(S->sample[slot]);
-    S->sample[slot] = d;
-    S->samplelen[slot] = n;
-    S->sampletail[slot] = 0;
-    S->digiparams[slot][0] = (uint8_t)(n >> 8);
-    S->digiparams[slot][1] = (uint8_t)(n & 0xFF);
+    mym_set_sample_len(S, slot, n);
 }
 
 /* The DMA track plays a sample at its own rate on C-4 (dma_freq.s: 16576 Hz), so they're made at that rate. */

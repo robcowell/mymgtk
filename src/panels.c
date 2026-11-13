@@ -868,14 +868,35 @@ static GtkWidget *diskop_panel(void)
 /* ---------------------------------------------------------------- S.E.Ext. */
 static int sample_slot(void) { return inst_panel_sample(); }
 
+static GtkWidget *sample_start;
+
+/* the sample editor's buttons (docs/re/samples.md): 0 quieter, 1 louder, 2 sign, 3 YMise, 10 + MymTune */
 static void sample_op(GtkButton *b, gpointer d)
 {
     (void)b;
     int op = GPOINTER_TO_INT(d), i = sample_slot();
     ed_checkpoint(E);
-    if (op == 0) mym_sample_gain(E->song, i, -1);
-    else if (op == 1) mym_sample_gain(E->song, i, 1);
-    else mym_sample_sign(E->song, i);
+    if (op == 0 || op == 1) mym_sample_amplify(E->song, i, op == 1);
+    else if (op == 2) mym_sample_sign(E->song, i);
+    else if (op == 3) mym_sample_ymise(E->song, i);
+    else mym_sample_tune(E->song, i, (MymTune)(op - 10));
+    ed_changed(E);
+    inst_panel_refresh(E);                   /* (DIGIDRUMS' Len) */
+    ed_status(E, "Sample %d: %u bytes", i + 1, mym_sample_len(E->song, i));
+}
+
+/* Start: where the sample begins in its buffer; no data moves (samples.md 10) */
+static void start_changed(GtkWidget *w, int v, gpointer d)
+{
+    (void)d;
+    if (filling) return;
+    int i = sample_slot();
+    if (!mym_sample_len(E->song, i)) {       /* (not editable on an empty sample) */
+        hexfield_set(w, (int)E->song->samplestart[i]);
+        return;
+    }
+    ed_checkpoint(E);
+    E->song->samplestart[i] = (uint32_t)v;
     ed_changed(E);
 }
 
@@ -918,30 +939,30 @@ static GtkWidget *seext_panel(void)
     GtkWidget *vol = hbox(0);
     gtk_widget_add_css_class(vol, "linked");
     gtk_box_append(GTK_BOX(vol), small_label("Vol "));
-    gtk_box_append(GTK_BOX(vol), flat_button("-", "1.5 dB quieter (DIGIDRUMS sample)", G_CALLBACK(sample_op), GINT_TO_POINTER(0)));
-    gtk_box_append(GTK_BOX(vol), flat_button("+", "1.5 dB louder", G_CALLBACK(sample_op), GINT_TO_POINTER(1)));
+    gtk_box_append(GTK_BOX(vol), flat_button("-", "Quieter: the DIGIDRUMS sample / sqrt 2 (3 dB; maxYMiser's manual says 1.5)", G_CALLBACK(sample_op), GINT_TO_POINTER(0)));
+    gtk_box_append(GTK_BOX(vol), flat_button("+", "Louder: x sqrt 2 (3 dB), clipped", G_CALLBACK(sample_op), GINT_TO_POINTER(1)));
     gtk_box_append(GTK_BOX(right), vol);
     for (int sign = 0; sign < 2; sign++) {
         GtkWidget *row = hbox(0);
         gtk_widget_add_css_class(row, "linked");
         gtk_box_append(GTK_BOX(row), small_label(sign ? "- " : "+ "));
         static const char *T[3] = {"Fin", "Sem", "Oct"};
-        for (int i = 0; i < 3; i++) {
-            GtkWidget *bt = flat_button(T[i], NULL, NULL, NULL);
-            later(bt, "Retuning samples comes with milestone 4");
-            gtk_box_append(GTK_BOX(row), bt);
-        }
+        static const MymTune UP[3] = {TUNE_FINE_UP, TUNE_SEMI_UP, TUNE_OCT_UP};
+        static const MymTune DOWN[3] = {TUNE_FINE_DOWN, TUNE_SEMI_DOWN, TUNE_OCT_DOWN};
+        static const char *TIP[2][3] = {{"Up an eighth of a semitone (shorter)", "Up a semitone (shorter)", "Up an octave (half the length)"},
+                                       {"Down an eighth of a semitone (longer)", "Down a semitone (longer)", "Down an octave (twice the length, interpolated)"}};
+        for (int i = 0; i < 3; i++)
+            gtk_box_append(GTK_BOX(row), flat_button(T[i], TIP[sign][i], G_CALLBACK(sample_op),
+                                                     GINT_TO_POINTER(10 + (sign ? DOWN[i] : UP[i]))));
         gtk_box_append(GTK_BOX(right), row);
     }
-    GtkWidget *ym = flat_button("YMise", NULL, NULL, NULL);
-    later(ym, "YMise (making a sample sound like a YM digidrum) comes with milestone 4");
-    gtk_box_append(GTK_BOX(right), ym);
+    gtk_box_append(GTK_BOX(right), flat_button("YMise", "Make the sample sound as a YM digidrum plays it (its 16 levels)", G_CALLBACK(sample_op), GINT_TO_POINTER(3)));
     gtk_box_append(GTK_BOX(right), flat_button("Sign/Unsign", "Convert the sample between signed and unsigned", G_CALLBACK(sample_op), GINT_TO_POINTER(2)));
     GtkWidget *st = hbox(4);
     gtk_box_append(GTK_BOX(st), small_label("Start"));
-    GtkWidget *sf = hexfield_new(4, 0, MYM_SAMPLE_MAX, NULL, NULL);
-    later(sf, "Trimming the sample start comes with milestone 4");
-    gtk_box_append(GTK_BOX(st), sf);
+    sample_start = hexfield_new(4, 0, 0xFFFF, start_changed, NULL);
+    gtk_widget_set_tooltip_text(sample_start, "Where the sample starts in its buffer: raising it trims the start (no data moves)");
+    gtk_box_append(GTK_BOX(st), sample_start);
     gtk_box_append(GTK_BOX(right), st);
     gtk_box_append(GTK_BOX(b), right);
     return b;
@@ -995,6 +1016,7 @@ void ed_refresh_panels(Editor *e)
     for (int i = 0; i < 7; i++)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mask[i]), (s->state[ST_COLMASK] >> i) & 1);
     hexfield_set(remap_inst, remap_from);
+    hexfield_set(sample_start, (int)s->samplestart[sample_slot()]);
     hexfield_set(remap_dest, remap_to);
     gtk_button_set_label(GTK_BUTTON(modebtn), s->state[ST_JAM] ? "Jam mode · Song play" : "Norm mode · Song play");
     for (int t = 0; t < MYM_TRACKS; t++)

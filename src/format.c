@@ -104,7 +104,16 @@ static const char *load_voices(MymSong *s, const uint8_t *base, size_t len, size
     const uint8_t *p = base + v;
     bool inst_m1 = p[0x22] == 'M' && p[0x23] == '1';
     bool digi_m1 = base[digi + 2] == 'M' && base[digi + 3] == '1';
+    /* (the editor's loader leaves the sample buffers and their Starts as they are: each sample, and the byte
+     * after it, is copied in at its Start; docs/re/samples.md 10) */
+    uint32_t start[MYM_SAMPLES];
+    memcpy(start, s->samplestart, sizeof start);
+    int8_t *keep = malloc(MYM_DIGIMEM);
+    memcpy(keep, s->digimem, MYM_DIGIMEM);
     mym_clear_voices(s);
+    memcpy(s->digimem, keep, MYM_DIGIMEM);
+    free(keep);
+    memcpy(s->samplestart, start, sizeof start);
     memcpy(s->insttag, "MYM1INST", 8);
     memcpy(s->inst, p + 0x28, sizeof s->inst);
     memcpy(s->digiparams, p + INSTBLOCK, sizeof s->digiparams);
@@ -135,12 +144,9 @@ static const char *load_voices(MymSong *s, const uint8_t *base, size_t len, size
             if (!n)
                 continue;
             size_t from = v + 4 * (size_t)i + be32(p + 4 * i);   /* the replayer's way: follow the pointer */
-            s->sample[i] = calloc(1, n);
-            s->samplelen[i] = n;
+            /* the sample and the byte after it (the editor reads that back too) */
             if (from < len)
-                memcpy(s->sample[i], base + from, from + n <= len ? n : len - from);
-            if (from + n < len)
-                s->sampletail[i] = base[from + n];    /* (the editor reads it back with the sample) */
+                memcpy(mym_sample(s, i), base + from, from + n + 1 <= len ? n + 1 : len - from);
             if (from + n > len)
                 truncated++;
         }
@@ -157,12 +163,8 @@ static const char *load_voices(MymSong *s, const uint8_t *base, size_t len, size
             q++;                                  /* the end byte */
             s->digiparams[i][0] = n >> 8;
             s->digiparams[i][1] = n & 0xFF;
-            if (n) {
-                s->sample[i] = malloc(n);
-                for (uint32_t k = 0; k < n; k++)
-                    s->sample[i][k] = M0_SAMPLE[base[start + k] & 15];
-                s->samplelen[i] = n;
-            }
+            for (uint32_t k = 0; k < n; k++)
+                mym_sample(s, i)[k] = M0_SAMPLE[base[start + k] & 15];
         }
     }
     if (truncated)
@@ -358,17 +360,12 @@ int mym_used_sequences(const MymSong *s)
     return 1;
 }
 
-static uint32_t sample_len(const MymSong *s, int i) { return be16(s->digiparams[i]); }
+static uint32_t sample_len(const MymSong *s, int i) { return mym_sample_len(s, i); }
 
 static void put_samples(const MymSong *s, Buf *out)
 {
-    for (int i = 0; i < MYM_SAMPLES; i++) {
-        uint32_t n = sample_len(s, i);
-        uint32_t have = s->samplelen[i] < n ? s->samplelen[i] : n;
-        put(out, s->sample[i], have);
-        put(out, NULL, n - have);
-        put(out, &s->sampletail[i], 1);       /* and the byte after it, as loaded (usually 0) */
-    }
+    for (int i = 0; i < MYM_SAMPLES; i++)       /* each, and the byte after it in its buffer (formats.md 3) */
+        put(out, mym_sample_c(s, i), sample_len(s, i) + 1);
 }
 
 /* the 8 sample pointers, each from its own address: first, then + len + 1 - 4 */
@@ -458,9 +455,8 @@ void mym_save_myi(const MymSong *s, int inst, Buf *out)
         put(out, s->seq[in[IN_SEQ + k]], 128);
     int d = in[IN_DIGI];
     if (d >= 1 && d <= MYM_SAMPLES) {
-        uint32_t n = sample_len(s, d - 1), have = s->samplelen[d - 1] < n ? s->samplelen[d - 1] : n;
-        put(out, s->sample[d - 1], have);
-        put(out, NULL, n - have + 1);
+        put(out, mym_sample_c(s, d - 1), sample_len(s, d - 1));
+        put(out, NULL, 1);
     }
 }
 
@@ -537,13 +533,10 @@ const char *mym_load_myi(MymSong *s, int inst, const uint8_t *d, size_t len)
             }
             if (n > MYM_SAMPLE_MAX)
                 n = MYM_SAMPLE_MAX;
-            free(s->sample[slot]);
-            s->sample[slot] = malloc(n ? n : 1);
+            mym_sample_clear(s, slot);
             for (uint32_t k = 0; k < n; k++)
-                s->sample[slot][k] = version == 0 ? M0_SAMPLE[d[need + k] & 15] : (int8_t)d[need + k];
-            s->samplelen[slot] = n;
-            s->digiparams[slot][0] = n >> 8;
-            s->digiparams[slot][1] = n & 0xFF;
+                mym_sample(s, slot)[k] = version == 0 ? M0_SAMPLE[d[need + k] & 15] : (int8_t)d[need + k];
+            mym_set_sample_len(s, slot, n);
             in[IN_DIGI] = (uint8_t)(slot + 1);
         }
     } else

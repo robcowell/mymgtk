@@ -48,6 +48,9 @@ src/engine/player.o: src/engine/player.c src/engine/player.h src/engine/st.h src
 tests/test_format: tests/test_format.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
+tests/test_edit: tests/test_edit.c $(ENGINE)
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
 tests/test_ice: tests/test_ice.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
@@ -85,7 +88,7 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
+test: tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
 	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
 	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
 	tests/test_examples examples
@@ -94,10 +97,11 @@ test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player tests/tes
 	tests/test_mfp
 	tests/test_dma
 	tests/test_format
+	tests/test_edit
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys tools/mkexamples tests/test_examples $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit $(CHIP_TESTS)
 
 .PHONY: all clean test
 

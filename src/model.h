@@ -5,6 +5,7 @@
 #define MYM_MODEL_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define MYM_TRACKS 4            /* YM channels A, B, C and the STe DMA track */
@@ -21,6 +22,9 @@
 #define MYM_SEQSTEPS 63
 #define MYM_SAMPLES 8
 #define MYM_SAMPLE_MAX 0x7FFF
+#define MYM_SAMPLE_BUF 0x8000   /* each sample's buffer in the editor's memory (docs/re/samples.md 1) */
+/* the eight buffers and what follows them: room for a Start (up to $FFFF) plus a length past the last one */
+#define MYM_DIGIMEM (MYM_SAMPLES * MYM_SAMPLE_BUF + 0x18000)
 
 /* song list presets */
 #define MYM_PAT_EMPTY 0xFF
@@ -71,17 +75,40 @@ typedef struct {
     uint8_t inst[MYM_INSTRUMENTS][MYM_INSTBYTES];
     uint8_t digiparams[MYM_SAMPLES][4];         /* word length, 0, 0 */
     uint8_t seq[MYM_SEQUENCES][MYM_SEQBYTES];   /* 63 words, length, repeat */
-    int8_t *sample[MYM_SAMPLES];
-    uint32_t samplelen[MYM_SAMPLES];
-    uint8_t sampletail[MYM_SAMPLES];            /* the byte after each sample, saved with it (formats.md 3.3) */
+    /* The samples as maxYMiser keeps them (docs/re/samples.md): eight 32 KiB buffers back to back, after the
+     * "MYM1DIGI" tag. Sample i is the length-word (digiparams) bytes from buffer i + its Start; the bytes past
+     * its end are whatever earlier lengths left there (the byte right after it is saved with it), and an edit
+     * that grows a sample started late can run into the next buffer, as on the ST. */
+    char digitag[8];
+    int8_t *digimem;                            /* MYM_DIGIMEM bytes (mym_new allocates them, mym_free frees) */
+    uint32_t samplestart[MYM_SAMPLES];          /* Start (S.E.Ext.): 0..$FFFF */
     /* SNDH tags */
     char title[27], artist[27], year[5];
 } MymSong;
 
 MymSong *mym_new(void);
+void mym_copy(MymSong *to, const MymSong *from);   /* everything, the samples' memory too (to: from mym_new) */
 void mym_free(MymSong *s);
 void mym_clear_song(MymSong *s);     /* patterns, song list and state */
-void mym_clear_voices(MymSong *s);   /* instruments, sequences, samples */
+void mym_clear_voices(MymSong *s);   /* instruments, sequences, samples (all buffers cleared) */
+
+/* sample i (0..7): its bytes, length (the digiparams word, 0..$7FFF) and buffer */
+static inline int8_t *mym_sample_buf(MymSong *s, int i) { return s->digimem + (size_t)(i & 7) * MYM_SAMPLE_BUF; }
+static inline int8_t *mym_sample(MymSong *s, int i) { return mym_sample_buf(s, i) + s->samplestart[i & 7]; }
+static inline const int8_t *mym_sample_c(const MymSong *s, int i)
+{
+    return s->digimem + (size_t)(i & 7) * MYM_SAMPLE_BUF + s->samplestart[i & 7];
+}
+static inline uint32_t mym_sample_len(const MymSong *s, int i)
+{
+    return (uint32_t)(s->digiparams[i & 7][0] << 8 | s->digiparams[i & 7][1]);
+}
+static inline void mym_set_sample_len(MymSong *s, int i, uint32_t n)
+{
+    s->digiparams[i & 7][0] = (uint8_t)(n >> 8);
+    s->digiparams[i & 7][1] = (uint8_t)n;
+}
+void mym_sample_clear(MymSong *s, int i);      /* DigiDrums Clr: length 0, Start 0, the buffer zeroed */
 
 static inline uint8_t *mym_row(MymSong *s, int pattern, int row) { return s->patterns[pattern & 0xFF][row & 63]; }
 static inline uint8_t *mym_inst(MymSong *s, int n) { return s->inst[(n - 1) & 31]; }   /* n = 1..32 */

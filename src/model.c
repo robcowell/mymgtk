@@ -36,17 +36,23 @@ void mym_clear_voices(MymSong *s)
     memset(s->seq, 0, sizeof s->seq);
     for (int i = 0; i < MYM_SEQUENCES; i++)
         s->seq[i][126] = 1;                     /* an unused sequence: length 1, repeat 0 */
-    for (int i = 0; i < MYM_SAMPLES; i++) {
-        free(s->sample[i]);
-        s->sample[i] = NULL;
-        s->samplelen[i] = 0;
-        s->sampletail[i] = 0;
-    }
+    memcpy(s->digitag, "MYM1DIGI", 8);
+    memset(s->digimem, 0, MYM_DIGIMEM);
+    memset(s->samplestart, 0, sizeof s->samplestart);
+}
+
+void mym_sample_clear(MymSong *s, int i)
+{
+    i &= 7;
+    memset(s->digiparams[i], 0, 4);
+    s->samplestart[i] = 0;
+    memset(mym_sample_buf(s, i), 0, MYM_SAMPLE_BUF);
 }
 
 MymSong *mym_new(void)
 {
     MymSong *s = calloc(1, sizeof *s);
+    s->digimem = calloc(1, MYM_DIGIMEM);
     mym_clear_song(s);
     mym_clear_voices(s);
     return s;
@@ -56,9 +62,16 @@ void mym_free(MymSong *s)
 {
     if (!s)
         return;
-    for (int i = 0; i < MYM_SAMPLES; i++)
-        free(s->sample[i]);
+    free(s->digimem);
     free(s);
+}
+
+void mym_copy(MymSong *to, const MymSong *from)
+{
+    int8_t *mem = to->digimem;
+    memcpy(to, from, sizeof *to);
+    to->digimem = mem;
+    memcpy(mem, from->digimem, MYM_DIGIMEM);
 }
 
 uint16_t mym_seq_word(const MymSong *s, int seq, int step)

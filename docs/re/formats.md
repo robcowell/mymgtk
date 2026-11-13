@@ -335,6 +335,9 @@ Timer used per YM channel: A → MFP timer A, B → timer B, C → timer D (stat
 
 ### 3.3 Digiparams and samples [R `setup_dma`] [V]
 
+In the editor each sample lives in its own 32 KiB buffer, from a Start offset; the byte saved after a sample is
+the next byte of its buffer (docs/re/samples.md, which also has the sample editor's functions).
+
 `digiparams[i] = { uint16 length; uint8 0; uint8 0 }`. Samples are **signed 8-bit**, headerless (manual 7.4; the
 STe path copies them raw and pre-shifts with `asr`); YM digidrums are made at init by an 8→4-bit LUT
 (`digi_vol.s`). The editor caps lengths at `$7FFF` on load (manual: "up to 32kb").

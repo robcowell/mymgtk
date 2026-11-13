@@ -62,7 +62,7 @@ static void note_init_state(const MymSong *s)
     loaded_init[0] = s->state[ST_DMAMODE];
     loaded_init[1] = s->state[ST_DMAVOL];
     loaded_init[2] = s->state[ST_TIMERS];
-    memcpy(loaded_samples, s->samplelen, sizeof loaded_samples);
+    for (int i = 0; i < MYM_SAMPLES; i++) loaded_samples[i] = mym_sample_len(s, i);
 }
 
 /* a fresh machine with the song; the replayer initialised (pattern: pattern play at songpos) */
@@ -104,7 +104,7 @@ static const char *go_idle(const MymSong *s)
 {
     static MymSong *quiet;
     if (!quiet) quiet = mym_new();
-    memcpy(quiet, s, sizeof *quiet);
+    mym_copy(quiet, s);
     memset(quiet->state + ST_CURPATT, MYM_PAT_EMPTY, 4);
     const char *err = boot(quiet, 0, true);
     idle = !err;
@@ -170,7 +170,9 @@ void player_sync(const MymSong *s)
 bool player_update(const MymSong *s)
 {
     pthread_mutex_lock(&lock);
-    bool live = loaded && !memcmp(loaded_samples, s->samplelen, sizeof loaded_samples) &&
+    bool same = true;
+    for (int i = 0; i < MYM_SAMPLES; i++) same = same && loaded_samples[i] == mym_sample_len(s, i);
+    bool live = loaded && same &&
                 loaded_init[0] == s->state[ST_DMAMODE] && loaded_init[1] == s->state[ST_DMAVOL] &&
                 loaded_init[2] == s->state[ST_TIMERS];
     if (live) {
@@ -188,11 +190,11 @@ bool player_update(const MymSong *s)
         memcpy(voice + VOICE_SEQ, s->seq, sizeof s->seq);
         /* samples of the same lengths: their bytes, where the replayer's pointers find them */
         for (int i = 0; i < MYM_SAMPLES; i++)
-            if (s->samplelen[i]) {
+            if (mym_sample_len(s, i)) {
                 uint32_t at = st_voice_addr() + 4 * (uint32_t)i;
                 const uint8_t *ram = st_ram();
                 uint32_t off = (uint32_t)(ram[at] << 24 | ram[at + 1] << 16 | ram[at + 2] << 8 | ram[at + 3]);
-                memcpy(st_ram() + at + off, s->sample[i], s->samplelen[i]);
+                memcpy(st_ram() + at + off, mym_sample_c(s, i), mym_sample_len(s, i));
             }
         for (size_t i = 0; i < sizeof LIVE / sizeof LIVE[0]; i++)
             state()[LIVE[i]] = s->state[LIVE[i]];
