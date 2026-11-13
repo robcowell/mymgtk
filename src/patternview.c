@@ -10,7 +10,7 @@
 
 #define GUTTER 3            /* row numbers */
 #define GAP 2               /* between tracks */
-#define HEAD 1              /* the header line */
+#define HEAD 2              /* the header lines: CHAN n and its pattern; the fields' names */
 
 typedef struct {
     Editor *e;
@@ -110,7 +110,25 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
         pango_layout_set_markup(lay, head, -1);
         cairo_move_to(cr, track_x(t) * cw, 0);
         pango_cairo_show_layout(cr, lay);
+        /* under it, each field's name over its column, in the field's colour (a key to the colours too) */
+        fill(cr, C_GUTTER, 1, track_x(t) * cw - GAP / 2.0 * cw, ch, (track_chars(t) + GAP) * cw, ch);
+        static const char *YM_NAMES[] = {"Nt", "In", "V", "Fx1", "Fx2"}, *YM_COLS[] = {F_NOTE, F_INST, F_VOL, F_FX, F_FX};
+        static const int YM_AT[] = {YC_NOTE, YC_INST1, YC_VOL, YC_FX1, YC_FX2};
+        static const char *D_NAMES[] = {"Nt", "S", "V", "Nt", "S", "V"}, *D_COLS[] = {F_NOTE, F_INST, F_VOL, F_NOTE, F_INST, F_VOL};
+        static const int D_AT[] = {DC_NOTE1, DC_SMP1, DC_VOL1, DC_NOTE2, DC_SMP2, DC_VOL2};
+        int nf = t < 3 ? 5 : 6;
+        for (int k = 0; k < nf; k++) {
+            char lab[80];
+            g_snprintf(lab, sizeof lab, "<span foreground='%s' size='small' alpha='75%%'>%s</span>",
+                       t < 3 ? YM_COLS[k] : D_COLS[k], t < 3 ? YM_NAMES[k] : D_NAMES[k]);
+            pango_layout_set_markup(lay, lab, -1);
+            int lw, lh;
+            pango_layout_get_pixel_size(lay, &lw, &lh);
+            cairo_move_to(cr, (track_x(t) + column_x(t, t < 3 ? YM_AT[k] : D_AT[k])) * cw, ch + (ch - lh) / 2.0);
+            pango_cairo_show_layout(cr, lay);
+        }
     }
+    pango_layout_set_attributes(lay, NULL);
     cairo_translate(cr, 0, HEAD * ch);
     h -= HEAD * ch;
     int visible = h / ch;

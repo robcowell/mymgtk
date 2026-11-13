@@ -35,7 +35,8 @@ maxYMiser's layout:
   square, buzzer and timer each modulation acts on), its eight sequences and parameters, DIGIDRUMS (the 8
   samples), and the SEQUENCE EDITOR.
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
-  `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`.
+  `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
+  each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours.
 
 The header bar has mymgtk's own additions: undo and redo, the **MIDI** ports, **Export WAV**, and the
 **Examples** (`examples/README.md`).
