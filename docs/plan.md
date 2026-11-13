@@ -127,6 +127,10 @@ for sound.
   mode 4 (only the editor's build does), so player.c parses it there as parsetrackste does. Checked: unit tests
   (clock rates, legato rules), and the app driven over ALSA (notes recorded, 96 clocks = 16 rows).
   Deviation: Sync24 can't be done. Kept from maxYMiser: "--" tracks still take their turn in the round robin.
+- **M6** (polish), 2026-11-13: `docs/guide.md`; `make install` (program, examples in share/mymgtk, desktop entry,
+  icon, metainfo); the Flatpak (`packaging/flatpak`, `tools/build-flatpak.sh`: GNOME 51, Musashi pinned, sound
+  and the ALSA sequencer; checked running); STudio's music settings open a maxYMiser SNDH in mymgtk.
+  Open: the final name.
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against

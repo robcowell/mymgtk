@@ -1,10 +1,11 @@
 # mymgtk
 
-A modern Linux editor for maxYMiser music (Atari ST YM2149 and STe DMA), aiming at feature parity with gwEm's
-maxYMiser FM v1.67 and loading and saving its files exactly. Work in progress: see `docs/plan.md`.
+A modern Linux editor for maxYMiser music (Atari ST YM2149 and STe DMA), with the features of gwEm's maxYMiser
+FM v1.67, loading and saving its files exactly. **How to use it: `docs/guide.md`.** The plan and what's done:
+`docs/plan.md`.
 
 It keeps maxYMiser's screen layout: the panels and buttons at the top left, the instruments down the right,
-the channels below. So far: the pattern editor (three YM tracks, and the STe DMA track when it's on;
+the channels below. It has the pattern editor (three YM tracks, and the STe DMA track when it's on;
 FastTracker 2 keys), the song editor with its preset patterns, the instrument banks and editor (de-tune matrix,
 sequences, parameters, digidrums), the sequence editor, transpose, remap, expand/shrink, zap, undo; loading and
 saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (ICE-packed files load).
@@ -31,8 +32,10 @@ gwEm's replayer (public domain) is in `third_party/`; saved SNDH files carry it,
 The YM2149 and STe sound emulation is ported from Hatari (GPL-2.0-or-later, `third_party/hatari/`); mymgtk is
 licensed GPL-3.0-or-later (`LICENSE`).
 
-Building needs GTK 4, libadwaita, SDL2 and a clone of Musashi
-(`git clone https://github.com/kstenerud/Musashi ~/code/Musashi`, or `make MUSASHI=<dir>`).
+Building needs GTK 4, libadwaita, SDL2, ALSA and a clone of Musashi
+(`git clone https://github.com/kstenerud/Musashi ~/code/Musashi`, or `make MUSASHI=<dir>`). `make install`
+installs it with its examples, desktop entry and icon; `tools/build-flatpak.sh --install` makes a Flatpak.
+STudio (`~/code/STudio`) opens a demo's maxYMiser tune in mymgtk.
 
 maxYMiser is © gwEm (Gareth Morris); this is an independent editor for its files. Music made with maxYMiser's
 sound should credit maxYMiser, as its licence asks.
