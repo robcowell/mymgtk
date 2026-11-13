@@ -28,6 +28,43 @@ static GtkWidget *section_title(const char *t)
 static GtkWidget *vbox(int sp) { return gtk_box_new(GTK_ORIENTATION_VERTICAL, sp); }
 static GtkWidget *hbox(int sp) { return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp); }
 
+/* a caption over a section's controls, with a dim line under it saying what they act on */
+static GtkWidget *section(GtkWidget *box, const char *title, const char *what)
+{
+    GtkWidget *v = vbox(4);
+    gtk_box_append(GTK_BOX(v), small_label(title));
+    if (what) {
+        GtkWidget *l = gtk_label_new(what);
+        gtk_label_set_xalign(GTK_LABEL(l), 0);
+        gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+        gtk_label_set_max_width_chars(GTK_LABEL(l), 36);
+        gtk_widget_add_css_class(l, "dim-label");
+        gtk_widget_add_css_class(l, "caption");
+        gtk_box_append(GTK_BOX(v), l);
+    }
+    gtk_box_append(GTK_BOX(box), v);
+    return v;
+}
+
+/* buttons side by side, joined */
+static GtkWidget *linked(void)
+{
+    GtkWidget *h = hbox(0);
+    gtk_widget_add_css_class(h, "linked");
+    gtk_widget_set_halign(h, GTK_ALIGN_START);
+    return h;
+}
+
+/* a "label: control" row in a grid */
+static void grid_row(GtkWidget *g, int row, const char *label, GtkWidget *w)
+{
+    GtkWidget *l = small_label(label);
+    gtk_label_set_xalign(GTK_LABEL(l), 1);
+    gtk_grid_attach(GTK_GRID(g), l, 0, row, 1, 1);
+    gtk_widget_set_halign(w, GTK_ALIGN_START);
+    gtk_grid_attach(GTK_GRID(g), w, 1, row, 1, 1);
+}
+
 /* ---------------------------------------------------------------- About */
 static GtkWidget *title_entry, *artist_entry;
 
@@ -86,7 +123,7 @@ static const char *HELP_KEYS =
     "Delete         note and instrument (on the volume: the volume)\n"
     "Shift / Ctrl / Alt + Delete   the row / volume and effects / the effect under the cursor\n"
     "Insert, Shift+Return   insert a row (Ctrl: on every track)   BackSpace  delete the row above (Ctrl: all)\n\n"
-    "BLOCKS AND CLIPBOARD (paste mode and column mask: Adv.Edit)\n"
+    "BLOCKS AND CLIPBOARD (how a paste works, and which columns: Adv. Edit)\n"
     "Alt+Down / Up  mark rows from the cursor   Alt+Right / Left  add / drop a track\n"
     "F3 cut  F4 copy  F5 paste:  Shift  the track   Ctrl  the pattern   Alt  the block\n"
     "F1 / F2 a semitone down / up, all notes;  F7 / F8 the current instrument's:\n"
@@ -254,13 +291,13 @@ static GtkWidget *normal_panel(void)
     gtk_box_append(GTK_BOX(left), row);
     GtkWidget *lr = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(lr), 6);
-    gtk_grid_attach(GTK_GRID(lr), small_label("Len"), 0, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(lr), small_label("Length"), 0, 0, 1, 1);
     E->length = hexfield_new(2, 1, 255, song_field, GINT_TO_POINTER(0x100));
-    gtk_widget_set_tooltip_text(E->length, "Song length (positions)");
+    gtk_widget_set_tooltip_text(E->length, "How many song positions play");
     gtk_grid_attach(GTK_GRID(lr), E->length, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(lr), small_label("Rep"), 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(lr), small_label("Repeat from"), 0, 1, 1, 1);
     E->repeat = hexfield_new(2, 0, 255, song_field, GINT_TO_POINTER(0x101));
-    gtk_widget_set_tooltip_text(E->repeat, "Where the song repeats from");
+    gtk_widget_set_tooltip_text(E->repeat, "The song position it goes back to after the last");
     gtk_grid_attach(GTK_GRID(lr), E->repeat, 1, 1, 1, 1);
     gtk_box_append(GTK_BOX(left), lr);
     gtk_box_append(GTK_BOX(top), left);
@@ -270,51 +307,55 @@ static GtkWidget *normal_panel(void)
     gtk_grid_set_row_spacing(GTK_GRID(right), 3);
     gtk_grid_attach(GTK_GRID(right), small_label("Speed"), 0, 0, 1, 1);
     E->speed = hexfield_new(2, 1, 255, song_field, GINT_TO_POINTER(ST_SPEED));
-    gtk_widget_set_tooltip_text(E->speed, "Replay calls per row (a 1/16th note)");
+    gtk_widget_set_tooltip_text(E->speed, "Ticks per row (a row is a 1/16th note): lower is faster");
     gtk_grid_attach(GTK_GRID(right), E->speed, 1, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(right), small_label("BPM"), 0, 1, 1, 1);
     E->bpm = small_label("");
     gtk_grid_attach(GTK_GRID(right), E->bpm, 1, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(right), small_label("Interrupt TC"), 0, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(right), small_label("Replay rate (Hz)"), 0, 2, 1, 1);
     E->tc = hexfield_new(3, 50, 200, song_field, GINT_TO_POINTER(ST_TCHZ));
     hexfield_set_decimal(E->tc);
-    gtk_widget_set_tooltip_text(E->tc, "Replay rate in Hz, made from the 200 Hz system timer");
+    gtk_widget_set_tooltip_text(E->tc, "Ticks a second (maxYMiser's Interrupt TC), made from the 200 Hz system timer: 50 is the usual");
     gtk_grid_attach(GTK_GRID(right), E->tc, 1, 2, 1, 1);
     modebtn = gtk_button_new_with_label("");
-    gtk_widget_set_tooltip_text(modebtn, "Normal or jam mode (F10 / Shift+F10)");
+    gtk_widget_set_tooltip_text(modebtn, "Normal: the song plays through. Jam: each channel loops its pattern and you switch patterns live (F10 / Shift+F10)");
     g_signal_connect(modebtn, "clicked", G_CALLBACK(mode_clicked), NULL);
     gtk_grid_attach(GTK_GRID(right), modebtn, 0, 3, 2, 1);
-    gtk_grid_attach(GTK_GRID(right), small_label("Time"), 0, 4, 1, 1);
+    gtk_grid_attach(GTK_GRID(right), small_label("Play time"), 0, 4, 1, 1);
     E->time = small_label("0:00");
-    gtk_widget_set_tooltip_text(E->time, "The play clock, from PLAY; Disk Op. saves it as the SNDH's length when Time is ticked");
+    gtk_widget_set_tooltip_text(E->time, "Time since Play; Disk can save it as the SNDH's length");
     gtk_grid_attach(GTK_GRID(right), E->time, 1, 4, 1, 1);
-    gtk_grid_attach(GTK_GRID(right), small_label("Zync"), 0, 5, 1, 1);
+    gtk_grid_attach(GTK_GRID(right), small_label("Sync code"), 0, 5, 1, 1);
     E->zync = small_label("00");
-    gtk_widget_set_tooltip_text(E->zync, "The demo sync code the Z effect last set");
+    gtk_widget_set_tooltip_text(E->zync, "The value the Z effect last set (maxYMiser's Zync: a demo reads it to sync to the music)");
     gtk_grid_attach(GTK_GRID(right), E->zync, 1, 5, 1, 1);
-    gtk_grid_attach(GTK_GRID(right), small_label("Vol"), 0, 6, 1, 1);
+    gtk_grid_attach(GTK_GRID(right), small_label("Note volume"), 0, 6, 1, 1);
     E->editvol = hexfield_new(1, -1, 15, song_field, GINT_TO_POINTER(ST_EDITVOL));
-    gtk_widget_set_tooltip_text(E->editvol, "The volume written with each note (-1: none)");
+    gtk_widget_set_tooltip_text(E->editvol, "The volume written with each note you type (-1: none)");
     gtk_grid_attach(GTK_GRID(right), E->editvol, 1, 6, 1, 1);
-    gtk_grid_attach(GTK_GRID(right), small_label("Add"), 0, 7, 1, 1);
+    gtk_grid_attach(GTK_GRID(right), small_label("Step after note"), 0, 7, 1, 1);
     E->add = hexfield_new(2, 0, 16, song_field, GINT_TO_POINTER(ST_ADD));
-    gtk_widget_set_tooltip_text(E->add, "Rows to move on after each note (` and Shift+`)");
+    gtk_widget_set_tooltip_text(E->add, "Rows the cursor moves down after each note you type (` and Shift+`)");
     gtk_grid_attach(GTK_GRID(right), E->add, 1, 7, 1, 1);
     gtk_box_append(GTK_BOX(top), right);
     gtk_widget_set_vexpand(top, TRUE);
     gtk_box_append(GTK_BOX(b), top);
 
+    GtkWidget *mrow = hbox(8);
+    gtk_box_append(GTK_BOX(mrow), small_label("MUTE"));
     GtkWidget *mutes = hbox(0);
     gtk_widget_add_css_class(mutes, "linked");
+    gtk_widget_set_hexpand(mutes, TRUE);
     static const char *M[MYM_TRACKS] = {"Chan 1", "Chan 2", "Chan 3", "STe DMA"};
     for (int t = 0; t < MYM_TRACKS; t++) {
         E->mutes[t] = gtk_toggle_button_new_with_label(M[t]);
-        gtk_widget_set_tooltip_text(E->mutes[t], "Mute (the track still plays notes you play)");
+        gtk_widget_set_tooltip_text(E->mutes[t], "Mute this channel (it still sounds the notes you play); clicking its name over the pattern does the same");
         gtk_widget_set_hexpand(E->mutes[t], TRUE);
         g_signal_connect(E->mutes[t], "toggled", G_CALLBACK(mute_toggled), GINT_TO_POINTER(t));
         gtk_box_append(GTK_BOX(mutes), E->mutes[t]);
     }
-    gtk_box_append(GTK_BOX(b), mutes);
+    gtk_box_append(GTK_BOX(mrow), mutes);
+    gtk_box_append(GTK_BOX(b), mrow);
     return b;
 }
 
@@ -408,81 +449,114 @@ static void cnf_reload(GtkCheckButton *c, gpointer d)
 
 static GtkWidget *config_panel(void)
 {
-    GtkWidget *g = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
-    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
-    cfg_scroll = gtk_check_button_new_with_label("Scroll");
-    gtk_widget_set_tooltip_text(cfg_scroll, "The pattern follows playback (Shift+S)");
+    GtkWidget *b = hbox(16);
+    gtk_widget_set_margin_top(b, 4);
+    GtkWidget *left = vbox(10);
+
+    GtkWidget *ed = section(left, "EDITING", NULL);
+    cfg_scroll = gtk_check_button_new_with_label("The pattern follows playback");
+    gtk_widget_set_tooltip_text(cfg_scroll, "maxYMiser's Scroll (Shift+S)");
     g_signal_connect(cfg_scroll, "toggled", G_CALLBACK(cfg_check), GINT_TO_POINTER(ST_SCROLL));
-    gtk_grid_attach(GTK_GRID(g), cfg_scroll, 0, 0, 1, 1);
-    GtkWidget *tb = hbox(2);
-    gtk_box_append(GTK_BOX(tb), small_label("Timers"));
-    static const char *TN[3] = {"A", "B", "D"};
+    gtk_box_append(GTK_BOX(ed), cfg_scroll);
+
+    GtkWidget *tm = section(left, "TIMER EFFECTS", "SID voices, sync buzzer, PWM and YM digidrums take one of the "
+                            "ST's MFP timers (A, B, D) a channel. Untick one to keep its timer free (for a demo, say).");
+    GtkWidget *tb = hbox(10);
+    static const char *TN[3] = {"Chan 1 (A)", "Chan 2 (B)", "Chan 3 (D)"};
     for (int i = 0; i < 3; i++) {
         cfg_timer[i] = gtk_check_button_new_with_label(TN[i]);
-        gtk_widget_set_tooltip_text(cfg_timer[i], "MFP timer effects on this YM channel (A, B, C)");
         g_signal_connect(cfg_timer[i], "toggled", G_CALLBACK(cfg_check), GINT_TO_POINTER(0x200 + i));
         gtk_box_append(GTK_BOX(tb), cfg_timer[i]);
     }
-    gtk_grid_attach(GTK_GRID(g), tb, 1, 0, 2, 1);
-    gtk_grid_attach(GTK_GRID(g), small_label("STe DMA"), 0, 1, 1, 1);
+    gtk_box_append(GTK_BOX(tm), tb);
+
+    GtkWidget *dm = section(left, "STE DMA SOUND", NULL);
+    GtkWidget *g = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
     const char *modes[] = {"Off", "1 channel", "2 channels", "STe rates", "MIDI out", NULL};
     cfg_dma = gtk_drop_down_new_from_strings(modes);
+    gtk_widget_set_tooltip_text(cfg_dma, "Off: an ST tune. 1 or 2 channels: the DMA track plays samples. STe rates: "
+                                "one channel at the STe's own rates. MIDI out: the DMA track sends MIDI notes");
     g_signal_connect(cfg_dma, "notify::selected", G_CALLBACK(cfg_dma_changed), NULL);
-    gtk_grid_attach(GTK_GRID(g), cfg_dma, 1, 1, 1, 1);
-    GtkWidget *vb = hbox(4);
-    gtk_box_append(GTK_BOX(vb), small_label("Vol"));
+    grid_row(g, 0, "The DMA track", cfg_dma);
     cfg_dmavol = hexfield_new(1, 0, 3, cfg_field, GINT_TO_POINTER(ST_DMAVOL));
-    gtk_widget_set_tooltip_text(cfg_dmavol, "DMA volume levels kept (0-3: fewer save memory and CPU)");
-    gtk_box_append(GTK_BOX(vb), cfg_dmavol);
-    gtk_grid_attach(GTK_GRID(g), vb, 2, 1, 1, 1);
+    gtk_widget_set_tooltip_text(cfg_dmavol, "How many DMA volume levels the replayer keeps (0-3): fewer save memory "
+                                "and CPU; a note louder than the levels kept is silent");
+    grid_row(g, 1, "Volume levels", cfg_dmavol);
+    gtk_box_append(GTK_BOX(dm), g);
 
+    gtk_box_append(GTK_BOX(b), left);
+    GtkWidget *third = vbox(10);
+    GtkWidget *fl = section(third, "FILES", NULL);
+    g = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
+    cfg_year = gtk_entry_new();
+    gtk_entry_set_max_length(GTK_ENTRY(cfg_year), 4);
+    gtk_editable_set_width_chars(GTK_EDITABLE(cfg_year), 5);
+    g_signal_connect(cfg_year, "changed", G_CALLBACK(cfg_year_changed), NULL);
+    grid_row(g, 0, "Year in saved SNDH", cfg_year);
+    gtk_box_append(GTK_BOX(fl), g);
+
+    GtkWidget *right = vbox(10);
+    GtkWidget *mi = section(right, "MIDI IN", "What a MIDI keyboard plays on each channel (the ports: the header "
+                            "bar's MIDI menu)");
     GtkWidget *midi = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(midi), 4);
-    gtk_grid_attach(GTK_GRID(midi), small_label("Inst"), 0, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(midi), small_label("Chan"), 0, 1, 1, 1);
+    gtk_grid_set_column_spacing(GTK_GRID(midi), 6);
+    gtk_grid_set_row_spacing(GTK_GRID(midi), 4);
+    static const char *CH[5] = {"Chan 1", "Chan 2", "Chan 3", "DMA 1", "DMA 2"};
+    GtkWidget *l = small_label("Instrument");
+    gtk_label_set_xalign(GTK_LABEL(l), 1);
+    gtk_grid_attach(GTK_GRID(midi), l, 0, 1, 1, 1);
+    l = small_label("MIDI channel");
+    gtk_label_set_xalign(GTK_LABEL(l), 1);
+    gtk_grid_attach(GTK_GRID(midi), l, 0, 2, 1, 1);
     for (int i = 0; i < 5; i++) {
+        l = small_label(CH[i]);
+        gtk_label_set_xalign(GTK_LABEL(l), 0);
+        gtk_grid_attach(GTK_GRID(midi), l, i + 1, 0, 1, 1);
         cfg_midiinst[i] = hexfield_new(2, 0, 255, cfg_field, GINT_TO_POINTER(MIDI_INST[i]));
         cfg_midichan[i] = hexfield_new(1, 0, 15, cfg_field, GINT_TO_POINTER(MIDI_CHAN[i]));
-        gtk_widget_set_tooltip_text(cfg_midiinst[i], i < 3 ? "The instrument MIDI notes on this channel play: 01-20, DD a drum kit (each key an instrument), 00 off"
-                                                           : "The sample MIDI notes on this channel play: 01-08, DD a drum kit, 00 off");
-        gtk_widget_set_tooltip_text(cfg_midichan[i], "MIDI channel (0-F: 1-16)");
-        gtk_grid_attach(GTK_GRID(midi), cfg_midiinst[i], i + 1, 0, 1, 1);
-        gtk_grid_attach(GTK_GRID(midi), cfg_midichan[i], i + 1, 1, 1, 1);
+        gtk_widget_set_halign(cfg_midiinst[i], GTK_ALIGN_START);
+        gtk_widget_set_halign(cfg_midichan[i], GTK_ALIGN_START);
+        gtk_widget_set_tooltip_text(cfg_midiinst[i], i < 3 ? "The instrument MIDI notes play on this channel: 01-20, DD a drum kit (each key an instrument), 00 off"
+                                                           : "The sample MIDI notes play on this channel: 01-08, DD a drum kit, 00 off");
+        gtk_widget_set_tooltip_text(cfg_midichan[i], "The MIDI channel it listens to (0-F: channels 1-16)");
+        gtk_grid_attach(GTK_GRID(midi), cfg_midiinst[i], i + 1, 1, 1, 1);
+        gtk_grid_attach(GTK_GRID(midi), cfg_midichan[i], i + 1, 2, 1, 1);
     }
-    cfg_ctrl = gtk_check_button_new_with_label("Ctrlrs");
-    gtk_widget_set_tooltip_text(cfg_ctrl, "Respond to MIDI controllers");
+    gtk_box_append(GTK_BOX(mi), midi);
+    cfg_ctrl = gtk_check_button_new_with_label("Respond to MIDI controllers");
+    gtk_widget_set_tooltip_text(cfg_ctrl, "Mutes, speed and song position from controllers (docs/midi.md)");
     g_signal_connect(cfg_ctrl, "toggled", G_CALLBACK(cfg_check), GINT_TO_POINTER(0x1F));
-    gtk_grid_attach(GTK_GRID(midi), cfg_ctrl, 6, 0, 1, 1);
-    GtkWidget *lb = hbox(4);
-    gtk_box_append(GTK_BOX(lb), small_label("Latency"));
-    cfg_lat = hexfield_new(2, 0, 255, cfg_field, GINT_TO_POINTER(0x39));
-    gtk_box_append(GTK_BOX(lb), cfg_lat);
-    gtk_grid_attach(GTK_GRID(midi), lb, 6, 1, 1, 1);
+    gtk_box_append(GTK_BOX(mi), cfg_ctrl);
+    GtkWidget *ms = section(right, "MIDI SYNC", NULL);
+    g = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
     const char *clocks[] = {"Internal", "MIDI clock", "Sync24", NULL};
     cfg_clock = gtk_drop_down_new_from_strings(clocks);
     gtk_widget_set_tooltip_text(cfg_clock, "What drives playback: the song's own rate, or a MIDI clock (one tick a clock; start, stop, continue, song position)");
     g_signal_connect(cfg_clock, "notify::selected", G_CALLBACK(cfg_clock_changed), NULL);
-    gtk_grid_attach(GTK_GRID(midi), cfg_clock, 7, 0, 1, 2);
-    gtk_grid_attach(GTK_GRID(g), panel_frame("MIDI", midi), 0, 2, 3, 1);
+    grid_row(g, 0, "Clock", cfg_clock);
+    cfg_lat = hexfield_new(2, 0, 255, cfg_field, GINT_TO_POINTER(0x39));
+    gtk_widget_set_tooltip_text(cfg_lat, "Ticks run at once when a MIDI start or continue arrives, to catch up");
+    grid_row(g, 1, "Latency (ticks)", cfg_lat);
+    gtk_box_append(GTK_BOX(ms), g);
 
-    GtkWidget *yb = hbox(6);
-    gtk_box_append(GTK_BOX(yb), small_label("Year"));
-    cfg_year = gtk_entry_new();
-    gtk_entry_set_max_length(GTK_ENTRY(cfg_year), 4);
-    gtk_editable_set_width_chars(GTK_EDITABLE(cfg_year), 5);
-    gtk_widget_set_tooltip_text(cfg_year, "The year in saved SNDH files");
-    g_signal_connect(cfg_year, "changed", G_CALLBACK(cfg_year_changed), NULL);
-    gtk_box_append(GTK_BOX(yb), cfg_year);
-    GtkWidget *save = flat_button("Save CNF", "Save these settings (MYM.CNF in ~/.config/mymgtk: maxYMiser's own "
-                                  "format), used each time mymgtk starts", G_CALLBACK(cnf_save), NULL);
-    gtk_box_append(GTK_BOX(yb), save);
-    cfg_reload = gtk_check_button_new_with_label("Reload");
-    gtk_widget_set_tooltip_text(cfg_reload, "Put these settings back after loading a song (instead of the song's own)");
+    gtk_box_append(GTK_BOX(b), right);
+    GtkWidget *df = section(third, "DEFAULTS", "The settings on this tab, for every new song and each time mymgtk starts");
+    GtkWidget *save = flat_button("Save as defaults", "Saved as MYM.CNF in ~/.config/mymgtk (maxYMiser's own format)",
+                                  G_CALLBACK(cnf_save), NULL);
+    gtk_widget_set_halign(save, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(df), save);
+    cfg_reload = gtk_check_button_new_with_label("Use them for songs loaded too");
+    gtk_widget_set_tooltip_text(cfg_reload, "Instead of the settings saved in the song (maxYMiser's Reload)");
     g_signal_connect(cfg_reload, "toggled", G_CALLBACK(cnf_reload), NULL);
-    gtk_box_append(GTK_BOX(yb), cfg_reload);
-    gtk_grid_attach(GTK_GRID(g), yb, 0, 3, 3, 1);
-    return g;
+    gtk_box_append(GTK_BOX(df), cfg_reload);
+    gtk_box_append(GTK_BOX(b), third);
+    return b;
 }
 
 /* ---------------------------------------------------------------- Zap/Pack */
@@ -547,44 +621,47 @@ static void squish(GtkButton *b, gpointer d)
 
 static GtkWidget *zap_panel(void)
 {
+    GtkWidget *b = vbox(10);
+    gtk_widget_set_margin_top(b, 4);
+    GtkWidget *cl = section(b, "CLEAR", "Asks first; Undo brings it back");
+    GtkWidget *h = linked();
+    static const char *Z[3] = {"Song and instruments", "Song only", "Instruments only"};
+    static const char *ZT[3] = {"Patterns, song list and instruments: a new song",
+                                "The patterns and song list; the instruments stay", "The instruments, sequences and samples; the song stays"};
+    for (int i = 0; i < 3; i++) gtk_box_append(GTK_BOX(h), flat_button(Z[i], ZT[i], G_CALLBACK(zap), GINT_TO_POINTER(i)));
+    gtk_box_append(GTK_BOX(cl), h);
+    GtkWidget *sq = section(b, "TIDY UP", "Merge duplicates and close the gaps, renumbering what's left (maxYMiser's "
+                            "Squish). The song sounds the same.");
+    h = linked();
+    static const char *P[3] = {"Patterns and sequences", "Patterns only", "Sequences only"};
+    static const char *TIP[3] = {"The patterns, then the sequences",
+                                 "Merge identical patterns, make empty and note-off ones presets, close the gaps",
+                                 "Merge identical sequences and close the gaps"};
+    for (int i = 0; i < 3; i++) gtk_box_append(GTK_BOX(h), flat_button(P[i], TIP[i], G_CALLBACK(squish), GINT_TO_POINTER(i)));
+    gtk_box_append(GTK_BOX(sq), h);
+    GtkWidget *iu = section(b, "IN USE", NULL);
     GtkWidget *g = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(g), 6);
-    gtk_grid_set_row_spacing(GTK_GRID(g), 6);
-    static const char *H1[3] = {"All", "Song", "Instr"}, *H2[3] = {"All", "Patts", "Seqs"};
-    for (int i = 0; i < 3; i++) {
-        GtkWidget *l = small_label(H1[i]);
-        gtk_label_set_xalign(GTK_LABEL(l), 0.5);
-        gtk_grid_attach(GTK_GRID(g), l, i + 1, 0, 1, 1);
-    }
-    gtk_grid_attach(GTK_GRID(g), small_label("Devastate"), 0, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(g), small_label("Squish"), 0, 2, 1, 1);
-    for (int i = 0; i < 3; i++) {
-        gtk_grid_attach(GTK_GRID(g), flat_button("ZAP", "Clear (asks first)", G_CALLBACK(zap), GINT_TO_POINTER(i)), i + 1, 1, 1, 1);
-        static const char *TIP[3] = {"Squish the patterns, then the sequences",
-                                     "Merge identical patterns, make empty and note-off ones presets, close the gaps (renumbers them)",
-                                     "Merge identical sequences and close the gaps (renumbers them)"};
-        gtk_grid_attach(GTK_GRID(g), flat_button("PACK", TIP[i], G_CALLBACK(squish), GINT_TO_POINTER(i)), i + 1, 2, 1, 1);
-        GtkWidget *l = small_label(H2[i]);
-        gtk_label_set_xalign(GTK_LABEL(l), 0.5);
-        gtk_grid_attach(GTK_GRID(g), l, i + 1, 3, 1, 1);
-    }
-    gtk_grid_attach(GTK_GRID(g), flat_button("Update", "Show the last sequence and pattern in use", G_CALLBACK(zap_update), NULL), 0, 4, 1, 2);
-    last_seq = small_label("--");
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
     last_patt = small_label("--");
-    gtk_grid_attach(GTK_GRID(g), last_seq, 1, 4, 1, 1);
-    gtk_grid_attach(GTK_GRID(g), small_label("Last sequence"), 2, 4, 2, 1);
-    gtk_grid_attach(GTK_GRID(g), last_patt, 1, 5, 1, 1);
-    gtk_grid_attach(GTK_GRID(g), small_label("Last pattern"), 2, 5, 2, 1);
-    return g;
+    last_seq = small_label("--");
+    grid_row(g, 0, "Highest pattern", last_patt);
+    grid_row(g, 1, "Highest sequence", last_seq);
+    gtk_box_append(GTK_BOX(iu), g);
+    return b;
 }
 
 /* ---------------------------------------------------------------- Transps. */
 /* Transps. (maxYMiser's sub_22d6a, as the F-keys): semitones and octaves on the cursor's track, all tracks'
  * patterns, the song or the block; Current: notes played with the current instrument (by the last number seen) */
+static int tr_scope = 1, tr_all = 1;     /* where (track, pattern, song, block) and which notes (all or the instrument's) */
+
+static void tr_scope_toggled(GtkToggleButton *t, gpointer d) { if (gtk_toggle_button_get_active(t)) tr_scope = GPOINTER_TO_INT(d); }
+static void tr_all_toggled(GtkToggleButton *t, gpointer d) { if (gtk_toggle_button_get_active(t)) tr_all = GPOINTER_TO_INT(d); }
+
 static void transpose_clicked(GtkButton *b, gpointer d)
 {
     (void)b;
-    int code = GPOINTER_TO_INT(d);           /* scope*100 + all*10 + op */
+    int code = tr_scope * 100 + tr_all * 10 + GPOINTER_TO_INT(d);   /* scope*100 + all*10 + op */
     int scope = code / 100, all = code / 10 % 10, op = code % 10;
     MymSong *s = E->song;
     int t5 = E->track < 3 ? E->track : E->col >= DC_NOTE2 ? 4 : 3;
@@ -617,35 +694,52 @@ static void transpose_clicked(GtkButton *b, gpointer d)
     ed_status(E, "%d note%s changed", n, n == 1 ? "" : "s");
 }
 
+/* a row of joined toggle buttons, one of them on */
+static GtkWidget *choice(const char *const *labels, const char *const *tips, int n, int on, GCallback cb)
+{
+    GtkWidget *h = linked();
+    GtkWidget *first = NULL;
+    for (int i = 0; i < n; i++) {
+        GtkWidget *t = gtk_toggle_button_new_with_label(labels[i]);
+        if (tips) gtk_widget_set_tooltip_text(t, tips[i]);
+        if (first) gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(t), GTK_TOGGLE_BUTTON(first));
+        else first = t;
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t), i == on);
+        g_signal_connect(t, "toggled", cb, GINT_TO_POINTER(i));
+        gtk_box_append(GTK_BOX(h), t);
+    }
+    return h;
+}
+
 static GtkWidget *transps_panel(void)
 {
-    GtkWidget *b = vbox(6);
-    static const char *ROWS[4] = {"Trak", "Patt", "Song", "Blok"};
-    static const char *OPS[6] = {"Up", "Dow", "12U", "12D", "Up", "Dow"};
+    GtkWidget *b = vbox(10);
+    gtk_widget_set_margin_top(b, 4);
+    GtkWidget *w = section(b, "WHERE", NULL);
+    static const char *SC[4] = {"Track", "Pattern", "Song", "Block"};
+    static const char *ST[4] = {"The track under the cursor", "The patterns shown (all the channels)",
+                                "Every pattern in the song", "The marked block (Alt+Down in the pattern)"};
+    gtk_box_append(GTK_BOX(w), choice(SC, ST, 4, tr_scope, G_CALLBACK(tr_scope_toggled)));
+    GtkWidget *wh = section(b, "WHICH NOTES", NULL);
+    static const char *AL[2] = {"The current instrument's", "All"};
+    static const char *AT[2] = {"Only notes played with the current instrument (on the DMA track: the current DIGIDRUMS sample)",
+                                "Every note"};
+    gtk_box_append(GTK_BOX(wh), choice(AL, AT, 2, tr_all ? 1 : 0, G_CALLBACK(tr_all_toggled)));
+    /* (the choice's index is the "all" flag: 0 the instrument's, 1 all) */
+    GtkWidget *d = section(b, "DO", "The F1/F2 (semitones) and F7/F8 keys do the same with Shift, Ctrl or Alt");
+    GtkWidget *h = hbox(12);
+    GtkWidget *pt = linked();
+    static const char *OPS[6] = {"Semitone ↑", "Semitone ↓", "Octave ↑", "Octave ↓", "Louder", "Quieter"};
     static const char *TIPS[6] = {"A semitone up", "A semitone down", "An octave up", "An octave down",
-                                  "Louder (one volume step)", "Quieter"};
-    for (int all = 0; all < 2; all++) {
-        GtkWidget *g = gtk_grid_new();
-        gtk_grid_set_column_spacing(GTK_GRID(g), 2);
-        gtk_grid_set_row_spacing(GTK_GRID(g), 2);
-        gtk_grid_attach(GTK_GRID(g), small_label(all ? "All" : "Current"), 0, 0, 1, 1);
-        for (int o = 0; o < 6; o++) {
-            GtkWidget *l = small_label(o < 4 ? OPS[o] : o == 4 ? "Vol Up" : "Vol Dow");
-            gtk_label_set_xalign(GTK_LABEL(l), 0.5);
-            gtk_grid_attach(GTK_GRID(g), l, o + 1, 0, 1, 1);
-        }
-        for (int r = 0; r < 4; r++) {
-            gtk_grid_attach(GTK_GRID(g), small_label(ROWS[r]), 0, r + 1, 1, 1);
-            for (int o = 0; o < 6; o++) {
-                GtkWidget *bt = gtk_button_new();
-                gtk_widget_set_size_request(bt, 34, 18);
-                gtk_widget_set_tooltip_text(bt, TIPS[o]);
-                g_signal_connect(bt, "clicked", G_CALLBACK(transpose_clicked), GINT_TO_POINTER(r * 100 + all * 10 + o));
-                gtk_grid_attach(GTK_GRID(g), bt, o + 1, r + 1, 1, 1);
-            }
-        }
-        gtk_box_append(GTK_BOX(b), g);
-    }
+                                  "One volume step louder", "One volume step quieter"};
+    for (int o = 0; o < 4; o++)
+        gtk_box_append(GTK_BOX(pt), flat_button(OPS[o], TIPS[o], G_CALLBACK(transpose_clicked), GINT_TO_POINTER(o)));
+    GtkWidget *vl = linked();
+    for (int o = 4; o < 6; o++)
+        gtk_box_append(GTK_BOX(vl), flat_button(OPS[o], TIPS[o], G_CALLBACK(transpose_clicked), GINT_TO_POINTER(o)));
+    gtk_box_append(GTK_BOX(h), pt);
+    gtk_box_append(GTK_BOX(h), vl);
+    gtk_box_append(GTK_BOX(d), h);
     return b;
 }
 
@@ -711,50 +805,89 @@ static void mask_all(GtkButton *b, gpointer d)
 
 static GtkWidget *advedit_panel(void)
 {
-    GtkWidget *b = hbox(10);
-    GtkWidget *left = vbox(4);
-    gtk_box_append(GTK_BOX(left), small_label("INSTR. REMAP"));
+    GtkWidget *b = hbox(24);
+    gtk_widget_set_margin_top(b, 4);
+
+    /* instruments: copy one, or swap one for another in the notes */
+    GtkWidget *left = vbox(10);
+    GtkWidget *ins = section(left, "INSTRUMENTS", NULL);
     GtkWidget *g = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(g), 4);
-    gtk_grid_attach(GTK_GRID(g), small_label("Inst"), 0, 0, 1, 1);
+    gtk_grid_set_column_spacing(GTK_GRID(g), 6);
+    gtk_grid_attach(GTK_GRID(g), small_label("From"), 0, 0, 1, 1);
     remap_inst = hexfield_new(2, 1, 32, remap_field, NULL);
     gtk_grid_attach(GTK_GRID(g), remap_inst, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(g), small_label("Dest"), 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(g), small_label("To"), 2, 0, 1, 1);
     remap_dest = hexfield_new(2, 1, 32, remap_field, (gpointer)1);
-    gtk_grid_attach(GTK_GRID(g), remap_dest, 1, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(g), flat_button("Copy", "Copy instrument Inst to Dest", G_CALLBACK(copy_clicked), NULL), 2, 0, 1, 2);
-    gtk_box_append(GTK_BOX(left), g);
+    gtk_grid_attach(GTK_GRID(g), remap_dest, 3, 0, 1, 1);
+    gtk_box_append(GTK_BOX(ins), g);
+    GtkWidget *cp = flat_button("Copy instrument From → To", "Instrument To becomes a copy of instrument From",
+                                G_CALLBACK(copy_clicked), NULL);
+    gtk_widget_set_halign(cp, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(ins), cp);
+    GtkWidget *rm = section(left, "IN THE NOTES, REPLACE From → To IN THE", NULL);
+    GtkWidget *sc = hbox(0);
+    gtk_widget_add_css_class(sc, "linked");
     static const char *SC[4] = {"Track", "Pattern", "Song", "Block"};
+    static const char *ST[4] = {"The track under the cursor", "The patterns shown (all the channels)",
+                                "Every pattern in the song", "The marked block"};
     for (int i = 0; i < 4; i++)
-        gtk_box_append(GTK_BOX(left), flat_button(SC[i], "Remap Inst to Dest here", G_CALLBACK(remap_clicked), GINT_TO_POINTER(i)));
-    gtk_box_append(GTK_BOX(b), left);
-    GtkWidget *right = vbox(4);
+        gtk_box_append(GTK_BOX(sc), flat_button(SC[i], ST[i], G_CALLBACK(remap_clicked), GINT_TO_POINTER(i)));
+    gtk_box_append(GTK_BOX(rm), sc);
+    GtkWidget *len = section(left, "ROW SPACING", "The pattern under the cursor, at double or half speed");
     GtkWidget *es = hbox(0);
     gtk_widget_add_css_class(es, "linked");
-    gtk_box_append(GTK_BOX(es), flat_button("Expand", "Double the track's pattern's length (its second half is lost)", G_CALLBACK(expand_clicked), NULL));
-    gtk_box_append(GTK_BOX(es), flat_button("Shrink", "Halve it", G_CALLBACK(expand_clicked), (gpointer)1));
-    gtk_box_append(GTK_BOX(right), es);
-    gtk_box_append(GTK_BOX(right), small_label("PASTE MODE:"));
+    gtk_widget_set_halign(es, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(es), flat_button("Expand", "A blank row after every row: the first half spreads over the whole pattern (the second half is lost)", G_CALLBACK(expand_clicked), NULL));
+    gtk_box_append(GTK_BOX(es), flat_button("Shrink", "Every second row dropped: the pattern squeezed into its first half (the rest left blank)", G_CALLBACK(expand_clicked), (gpointer)1));
+    gtk_box_append(GTK_BOX(len), es);
+    gtk_box_append(GTK_BOX(b), left);
+
+    /* pasting: how a paste meets what's there, and which columns cut and paste touch */
+    GtkWidget *right = vbox(10);
+    GtkWidget *pm = section(right, "WHEN PASTING", NULL);
     static const char *PM[3] = {"Overwrite", "Overlay", "Underlay"};
+    static const char *PD[3] = {"replace what's there",
+                                "lay the clipboard over it: a row with a note replaces the row, "
+                                "otherwise only what the clipboard has is written",
+                                "slip the clipboard under it: rows with a note are kept, "
+                                "otherwise only the empty fields are filled"};
+    g = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
     for (int i = 0; i < 3; i++) {
         paste[i] = gtk_check_button_new_with_label(PM[i]);
+        gtk_widget_set_valign(paste[i], GTK_ALIGN_START);
         if (i)
             gtk_check_button_set_group(GTK_CHECK_BUTTON(paste[i]), GTK_CHECK_BUTTON(paste[0]));
         g_signal_connect(paste[i], "toggled", G_CALLBACK(paste_toggled), GINT_TO_POINTER(i));
-        gtk_box_append(GTK_BOX(right), paste[i]);
+        gtk_grid_attach(GTK_GRID(g), paste[i], 0, i, 1, 1);
+        GtkWidget *l = gtk_label_new(PD[i]);
+        gtk_label_set_xalign(GTK_LABEL(l), 0);
+        gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+        gtk_label_set_max_width_chars(GTK_LABEL(l), 52);
+        gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
+        gtk_widget_add_css_class(l, "dim-label");
+        gtk_widget_add_css_class(l, "caption");
+        gtk_grid_attach(GTK_GRID(g), l, 1, i, 1, 1);
     }
+    gtk_box_append(GTK_BOX(pm), g);
+    GtkWidget *cols = section(right, "COLUMNS THAT CUT AND PASTE TOUCH",
+                              "Lit columns are cleared by a cut and written by a paste (a copy always takes the "
+                              "lot). On the DMA track the first three are note, sample and volume.");
     GtkWidget *mk = hbox(0);
     gtk_widget_add_css_class(mk, "linked");
-    static const char *MK[7] = {"N", "I", "V", "E", "e", "F", "f"};
-    static const char *MT[7] = {"Note", "Instrument", "Volume", "Effect 1", "its value", "Effect 2", "its value"};
+    gtk_widget_set_halign(mk, GTK_ALIGN_START);
+    static const char *MK[7] = {"Note", "Instr", "Vol", "Fx1", "Fx1 value", "Fx2", "Fx2 value"};
+    static const char *MT[7] = {"The note", "The instrument (DMA: the sample)", "The volume",
+                                "The first effect's letter", "The first effect's value",
+                                "The second effect's letter", "The second effect's value"};
     for (int i = 0; i < 7; i++) {
         mask[i] = gtk_toggle_button_new_with_label(MK[i]);
         gtk_widget_set_tooltip_text(mask[i], MT[i]);
         g_signal_connect(mask[i], "toggled", G_CALLBACK(mask_toggled), GINT_TO_POINTER(i));
         gtk_box_append(GTK_BOX(mk), mask[i]);
     }
-    gtk_box_append(GTK_BOX(mk), flat_button("all", "Every column, or none", G_CALLBACK(mask_all), NULL));
-    gtk_box_append(GTK_BOX(right), mk);
+    gtk_box_append(GTK_BOX(mk), flat_button("All / none", "Every column, or none if they all were", G_CALLBACK(mask_all), NULL));
+    gtk_box_append(GTK_BOX(cols), mk);
     gtk_box_append(GTK_BOX(b), right);
     return b;
 }
@@ -921,10 +1054,10 @@ static GtkWidget *diskop_panel(void)
 {
     GtkWidget *b = vbox(6);
     GtkWidget *cols = hbox(16);
-    static const char *L[4] = {"SNDH", "VoiceSet", "SongData", "Instrument"};
-    static const char *ST[4] = {"Song and voices, playable by any SNDH player",
-                                "The instruments, sequences and samples (.MYV)",
-                                "The song: patterns and song list (.MYS)", "The current instrument (.MYI)"};
+    static const char *L[4] = {"SNDH tune (.snd)", "Voice set (.myv)", "Song data (.mys)", "Instrument (.myi)"};
+    static const char *ST[4] = {"The whole tune: what any SNDH player plays, and what maxYMiser and mymgtk open",
+                                "All the instruments, sequences and samples, without the song",
+                                "The patterns and song list, without the instruments", "The current instrument alone"};
     for (int save = 1; save >= 0; save--) {
         GtkWidget *c = vbox(4);
         gtk_box_append(GTK_BOX(c), section_title(save ? "Save" : "Load"));
@@ -933,12 +1066,11 @@ static GtkWidget *diskop_panel(void)
             gtk_box_append(GTK_BOX(c), bt);
         }
         if (save) {
-            GtkWidget *opts = hbox(8);
-            GtkWidget *t = gtk_check_button_new_with_label("Time");
-            gtk_widget_set_tooltip_text(t, "Save the play clock (Normal's Time: play the song to its end, then stop) as "
-                                           "the SNDH's length");
+            GtkWidget *opts = vbox(2);
+            GtkWidget *t = gtk_check_button_new_with_label("Save the play time as its length");
+            gtk_widget_set_tooltip_text(t, "The SNDH gets the Song tab's play time as its length: play the song to its end, stop, then save");
             g_signal_connect(t, "toggled", G_CALLBACK(time_toggled), NULL);
-            GtkWidget *ice = gtk_check_button_new_with_label("ICE");
+            GtkWidget *ice = gtk_check_button_new_with_label("Pack (ICE)");
             gtk_widget_set_tooltip_text(ice, "Pack the next files saved with ICE, as maxYMiser does (smaller; any "
                                              "SNDH player unpacks them)");
             g_signal_connect(ice, "toggled", G_CALLBACK(ice_toggled), NULL);
@@ -950,7 +1082,7 @@ static GtkWidget *diskop_panel(void)
         gtk_box_append(GTK_BOX(cols), c);
     }
     gtk_box_append(GTK_BOX(b), cols);
-    E->diskstatus = gtk_label_new("Disk op:");
+    E->diskstatus = gtk_label_new("");
     gtk_label_set_xalign(GTK_LABEL(E->diskstatus), 0);
     gtk_label_set_ellipsize(GTK_LABEL(E->diskstatus), PANGO_ELLIPSIZE_END);
     gtk_widget_add_css_class(E->diskstatus, "monospace");
@@ -994,7 +1126,7 @@ static void start_changed(GtkWidget *w, int v, gpointer d)
 }
 
 /* the sequence generator (docs/re/squish-seqgen.md 2, 3): Minimum, Maximum, Oscillations; on the current
- * sequence (the sequence editor's Sequ) */
+ * sequence (the sequence editor's Sequence) */
 static int gen_min, gen_max, gen_osc;
 static void gen_field(GtkWidget *w, int v, gpointer d)
 {
@@ -1026,7 +1158,7 @@ static void morph_clicked(GtkButton *b, gpointer d)
     int n = mym_seq_morph(E->song, c, t);
     if (!n) {
         g_ptr_array_remove_index(E->undo, E->undo->len - 1);
-        ed_status(E, "Morph needs Sequ and Dest the same length, with a sequence between them");
+        ed_status(E, "Morph needs Sequence and Target the same length, with a sequence between them");
         return;
     }
     ed_changed(E);
@@ -1035,72 +1167,69 @@ static void morph_clicked(GtkButton *b, gpointer d)
 
 static GtkWidget *seext_panel(void)
 {
-    GtkWidget *b = hbox(12);
-    GtkWidget *left = vbox(4);
-    gtk_box_append(GTK_BOX(left), small_label("SEQUENCE EDITOR EXTENSION"));
+    GtkWidget *b = hbox(24);
+    gtk_widget_set_margin_top(b, 4);
+    GtkWidget *left = vbox(10);
+    GtkWidget *gs = section(left, "SEQUENCE GENERATOR", "A ramp or waves between two values, written into the "
+                            "sequence open in the SEQUENCE EDITOR");
     GtkWidget *g = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(g), 4);
-    static const char *F[3] = {"Minimum", "Maximum", "Oscillations"};
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
+    static const char *F[3] = {"From", "To", "Waves"};
+    static const char *TIP[3] = {"The low value", "The high value", "Up-and-down waves over the sequence's length (0: one ramp)"};
     for (int i = 0; i < 3; i++) {
-        gtk_grid_attach(GTK_GRID(g), small_label(F[i]), 0, i, 1, 1);
         GtkWidget *h = i < 2 ? hexfield_new(4, 0, 0xFFFF, gen_field, GINT_TO_POINTER(i))
                              : hexfield_new(1, 0, 0xF, gen_field, GINT_TO_POINTER(i));
-        static const char *TIP[3] = {"The low value", "The high value", "Triangles over the sequence's length (0: one ramp)"};
         gtk_widget_set_tooltip_text(h, TIP[i]);
-        gtk_grid_attach(GTK_GRID(g), h, 1, i, 1, 1);
+        grid_row(g, i, F[i], h);
     }
-    gtk_box_append(GTK_BOX(left), g);
-    GtkWidget *gm = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(gm), 2);
-    gtk_grid_attach(GTK_GRID(gm), small_label("Gen"), 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(gm), small_label("Mod"), 2, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(gm), small_label("Up"), 0, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(gm), small_label("Down"), 0, 2, 1, 1);
-    for (int r = 1; r <= 2; r++)
-        for (int c = 1; c <= 2; c++) {
-            GtkWidget *bt = gtk_button_new();
-            gtk_widget_set_size_request(bt, 34, 18);
-            static const char *TIP[2][2] = {{"Generate, Minimum to Maximum", "Generate, Maximum to Minimum"},
-                                           {"Add to the sequence, Minimum to Maximum", "Add to the sequence, Maximum to Minimum"}};
-            gtk_widget_set_tooltip_text(bt, TIP[c - 1][r - 1]);
-            g_signal_connect(bt, "clicked", G_CALLBACK(gen_clicked), GINT_TO_POINTER((c - 1) * 2 + (r - 1)));
-            gtk_grid_attach(GTK_GRID(gm), bt, c, r, 1, 1);
-        }
-    gtk_box_append(GTK_BOX(left), gm);
-    gtk_box_append(GTK_BOX(left), flat_button("MORPH", "Fill the sequences between Sequ and Dest, step by step from one to the other",
-                                              G_CALLBACK(morph_clicked), NULL));
+    gtk_box_append(GTK_BOX(gs), g);
+    GtkWidget *mk = linked();
+    static const char *GL[4] = {"Write ↗", "Write ↘", "Add ↗", "Add ↘"};
+    static const char *GT[4] = {"Replace the sequence: From rising to To", "Replace the sequence: To falling to From",
+                                "Add to what the sequence holds: rising", "Add to what the sequence holds: falling"};
+    for (int i = 0; i < 4; i++)               /* (code: add*2 + falling) */
+        gtk_box_append(GTK_BOX(mk), flat_button(GL[i], GT[i], G_CALLBACK(gen_clicked), GINT_TO_POINTER(i)));
+    gtk_box_append(GTK_BOX(gs), mk);
+    GtkWidget *mo = section(left, "MORPH", "Fill the sequences numbered between Sequence and Target (in the SEQUENCE "
+                            "EDITOR) with steps from one to the other");
+    GtkWidget *m = flat_button("Morph Sequence → Target", "They must be the same length", G_CALLBACK(morph_clicked), NULL);
+    gtk_widget_set_halign(m, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(mo), m);
     gtk_box_append(GTK_BOX(b), left);
 
-    GtkWidget *right = vbox(4);
-    gtk_box_append(GTK_BOX(right), small_label("SAMP EDIT EXT"));
-    GtkWidget *vol = hbox(0);
-    gtk_widget_add_css_class(vol, "linked");
-    gtk_box_append(GTK_BOX(vol), small_label("Vol "));
-    gtk_box_append(GTK_BOX(vol), flat_button("-", "Quieter: the DIGIDRUMS sample / sqrt 2 (3 dB; maxYMiser's manual says 1.5)", G_CALLBACK(sample_op), GINT_TO_POINTER(0)));
-    gtk_box_append(GTK_BOX(vol), flat_button("+", "Louder: x sqrt 2 (3 dB), clipped", G_CALLBACK(sample_op), GINT_TO_POINTER(1)));
-    gtk_box_append(GTK_BOX(right), vol);
-    for (int sign = 0; sign < 2; sign++) {
-        GtkWidget *row = hbox(0);
-        gtk_widget_add_css_class(row, "linked");
-        gtk_box_append(GTK_BOX(row), small_label(sign ? "- " : "+ "));
-        static const char *T[3] = {"Fin", "Sem", "Oct"};
-        static const MymTune UP[3] = {TUNE_FINE_UP, TUNE_SEMI_UP, TUNE_OCT_UP};
-        static const MymTune DOWN[3] = {TUNE_FINE_DOWN, TUNE_SEMI_DOWN, TUNE_OCT_DOWN};
-        static const char *TIP[2][3] = {{"Up an eighth of a semitone (shorter)", "Up a semitone (shorter)", "Up an octave (half the length)"},
-                                       {"Down an eighth of a semitone (longer)", "Down a semitone (longer)", "Down an octave (twice the length, interpolated)"}};
-        for (int i = 0; i < 3; i++)
-            gtk_box_append(GTK_BOX(row), flat_button(T[i], TIP[sign][i], G_CALLBACK(sample_op),
-                                                     GINT_TO_POINTER(10 + (sign ? DOWN[i] : UP[i]))));
-        gtk_box_append(GTK_BOX(right), row);
+    GtkWidget *right = vbox(10);
+    GtkWidget *sm = section(right, "SAMPLE", "The DIGIDRUMS sample selected (under the instrument)");
+    g = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(g), 4);
+    GtkWidget *vol = linked();
+    gtk_box_append(GTK_BOX(vol), flat_button("Quieter", "Divided by √2 (3 dB; maxYMiser's manual says 1.5)", G_CALLBACK(sample_op), GINT_TO_POINTER(0)));
+    gtk_box_append(GTK_BOX(vol), flat_button("Louder", "Times √2 (3 dB), clipped", G_CALLBACK(sample_op), GINT_TO_POINTER(1)));
+    grid_row(g, 0, "Volume", vol);
+    static const char *T[3] = {"Fine", "Semitone", "Octave"};
+    static const MymTune UP[3] = {TUNE_FINE_UP, TUNE_SEMI_UP, TUNE_OCT_UP};
+    static const MymTune DOWN[3] = {TUNE_FINE_DOWN, TUNE_SEMI_DOWN, TUNE_OCT_DOWN};
+    static const char *TT[2][3] = {{"Up an eighth of a semitone (shorter)", "Up a semitone (shorter)", "Up an octave (half the length)"},
+                                   {"Down an eighth of a semitone (longer)", "Down a semitone (longer)", "Down an octave (twice the length, interpolated)"}};
+    for (int down = 0; down < 2; down++) {
+        GtkWidget *row = linked();
+        for (int i = 0; i < 3; i++) {
+            char t[24];
+            g_snprintf(t, sizeof t, "%s %s", T[i], down ? "↓" : "↑");
+            gtk_box_append(GTK_BOX(row), flat_button(t, TT[down][i], G_CALLBACK(sample_op),
+                                                     GINT_TO_POINTER(10 + (down ? DOWN[i] : UP[i]))));
+        }
+        grid_row(g, 1 + down, down ? "" : "Pitch", row);
     }
-    gtk_box_append(GTK_BOX(right), flat_button("YMise", "Make the sample sound as a YM digidrum plays it (its 16 levels)", G_CALLBACK(sample_op), GINT_TO_POINTER(3)));
-    gtk_box_append(GTK_BOX(right), flat_button("Sign/Unsign", "Convert the sample between signed and unsigned", G_CALLBACK(sample_op), GINT_TO_POINTER(2)));
-    GtkWidget *st = hbox(4);
-    gtk_box_append(GTK_BOX(st), small_label("Start"));
+    GtkWidget *other = linked();
+    gtk_box_append(GTK_BOX(other), flat_button("Like a YM digidrum", "Reduce it to the 16 levels a YM digidrum plays (maxYMiser's YMise)", G_CALLBACK(sample_op), GINT_TO_POINTER(3)));
+    gtk_box_append(GTK_BOX(other), flat_button("Signed ↔ unsigned", "Convert between signed and unsigned 8-bit (for a sample loaded in the other form)", G_CALLBACK(sample_op), GINT_TO_POINTER(2)));
+    grid_row(g, 3, "Convert", other);
     sample_start = hexfield_new(4, 0, 0xFFFF, start_changed, NULL);
     gtk_widget_set_tooltip_text(sample_start, "Where the sample starts in its buffer: raising it trims the start (no data moves)");
-    gtk_box_append(GTK_BOX(st), sample_start);
-    gtk_box_append(GTK_BOX(right), st);
+    grid_row(g, 4, "Start", sample_start);
+    gtk_box_append(GTK_BOX(sm), g);
     gtk_box_append(GTK_BOX(b), right);
     return b;
 }
@@ -1170,9 +1299,10 @@ void ed_refresh_panels(Editor *e)
     hexfield_set(remap_inst, remap_from);
     hexfield_set(sample_start, (int)s->samplestart[sample_slot()]);
     hexfield_set(remap_dest, remap_to);
-    gtk_button_set_label(GTK_BUTTON(modebtn), s->state[ST_JAM] ? "Jam mode · Song play" : "Norm mode · Song play");
+    gtk_button_set_label(GTK_BUTTON(modebtn), s->state[ST_JAM] ? "Jam mode" : "Normal mode");
     for (int t = 0; t < MYM_TRACKS; t++)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(e->mutes[t]), (s->state[ST_MUTES] >> t) & 1);
+    zap_update(NULL, NULL);
     filling = FALSE;
 }
 
@@ -1186,11 +1316,11 @@ GtkWidget *panels_new(Editor *e)
     gtk_stack_set_transition_type(GTK_STACK(e->panels), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     struct { const char *name, *title, *tip; GtkWidget *(*make)(void); } P[] = {
         {"normal", "Song", "The song list, speed, rate, mutes, the play clock (Ctrl+X)", normal_panel},
-        {"config", "Config", "Scroll, timers, STe DMA, MIDI, the year (Ctrl+C)", config_panel},
-        {"transps", "Transpose", "Transpose and volume changes (Ctrl+T)", transps_panel},
-        {"advedit", "Adv. Edit", "Instrument copy and remap, expand/shrink, paste mode and column mask (Ctrl+A)", advedit_panel},
-        {"seext", "Seq/Sample", "The sequence generator, Morph and the sample editor (Ctrl+E)", seext_panel},
-        {"zap", "Zap/Pack", "Clear the song or the instruments; squish (Ctrl+Z is undo here)", zap_panel},
+        {"config", "Config", "Playback following, timer effects, STe DMA sound, MIDI, defaults (Ctrl+C)", config_panel},
+        {"transps", "Transpose", "Notes up or down, louder or quieter (Ctrl+T)", transps_panel},
+        {"advedit", "Adv. Edit", "Copy and replace instruments, row spacing, how pasting works (Ctrl+A)", advedit_panel},
+        {"seext", "Seq/Sample", "Generate and morph sequences; change the DIGIDRUMS sample (Ctrl+E)", seext_panel},
+        {"zap", "Zap/Pack", "Clear the song or the instruments; tidy up patterns and sequences", zap_panel},
         {"diskop", "Disk", "Load and save SNDH, songs, voice sets, instruments (Ctrl+D)", diskop_panel},
         {"help", "Help", "Keys, effects, the YM and DMA, MIDI (Ctrl+H)", help_panel},
         {"about", "About", "The song's title and artist; credits (Ctrl+B)", about_panel},

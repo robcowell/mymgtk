@@ -299,7 +299,7 @@ static gboolean seq_key(GtkEventControllerKey *c, guint kv, guint code, GdkModif
         if (hx < 0)
             return FALSE;
         if (!sq) {
-            ed_status(E, "Sequence 00 is \"none\": choose a sequence (Sequ) to edit");
+            ed_status(E, "Sequence 00 is \"none\": choose a sequence to edit");
             return TRUE;
         }
         ed_checkpoint(E);
@@ -387,7 +387,7 @@ static void seq_copy(GtkButton *b, gpointer d)
     (void)b; (void)d;
     MymSong *s = E->song;
     int from = cur_seq(), to = s->state[ST_DESTSEQ];
-    if (!to || to == from) { ed_status(E, "Choose a destination sequence (Dest) first"); return; }
+    if (!to || to == from) { ed_status(E, "Choose a Target sequence first"); return; }
     ed_checkpoint(E);
     memcpy(s->seq[to], s->seq[from], MYM_SEQBYTES);
     ed_changed(E);
@@ -702,11 +702,11 @@ GtkWidget *inst_column_new(Editor *e)
     /* INST EDIT: the de-tune matrix */
     GtkWidget *grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
-    static const char *ROWS[6] = {"Port/Slid", "Arpeggio", "Vibrato", "Transpose", "Fix Freq", "Fixed Det"};
-    static const char *COLS[3] = {"Squar", "Buzz", "Timer"};
+    static const char *ROWS[6] = {"Portamento", "Arpeggio", "Vibrato", "Transpose", "Fixed freq", "Fixed detune"};
+    static const char *COLS[3] = {"Square", "Buzzer", "Timer"};
     static const char *TIPS[6] = {"Portamento and pitch slides", "The arpeggio sequence", "The vibrato sequence",
                                   "Transpose (T effect)", "The fixed frequency sequence",
-                                  "Fixed de-tune (the FixDet fields)"};
+                                  "Fixed de-tune (the Fixed detune fields)"};
     for (int c = 0; c < 3; c++) {
         GtkWidget *l = small_label(COLS[c]);
         gtk_label_set_xalign(GTK_LABEL(l), 0.5);
@@ -726,14 +726,14 @@ GtkWidget *inst_column_new(Editor *e)
             matrix[r][c] = cb;
         }
     }
-    gtk_box_append(GTK_BOX(col), panel_frame("INST EDIT", grid));
+    gtk_box_append(GTK_BOX(col), panel_frame("INSTRUMENT · WHAT EACH PITCH CHANGE ACTS ON", grid));
 
-    /* the sequence numbers: Vol Arp Vib Mix Noi Fix Tim, and PWM under Vol */
+    /* the sequence numbers: Volume ... Timer, PWM */
     grid = gtk_grid_new();
-    gtk_grid_set_column_spacing(GTK_GRID(grid), 4);
-    static const char *SEQ[SEQ_KINDS] = {"Vol", "Arp", "Vib", "Mix", "Noi", "Fix", "Tim", "PWM"};
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+    static const char *SEQ[SEQ_KINDS] = {"Volume", "Arpeggio", "Vibrato", "Mixer", "Noise", "Fixed", "Timer", "PWM"};
     for (int k = 0; k < SEQ_KINDS; k++) {
-        int c = k < 7 ? k : 0, r = k < 7 ? 0 : 2;
+        int c = k, r = 1;
         GtkWidget *l = small_label(SEQ[k]);
         gtk_widget_set_tooltip_text(l, SEQTIP[k]);
         gtk_grid_attach(GTK_GRID(grid), l, c, r, 1, 1);
@@ -746,8 +746,12 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(dc), GTK_PHASE_CAPTURE);
         g_signal_connect(dc, "pressed", G_CALLBACK(seqfield_pressed), GINT_TO_POINTER(k));
         gtk_widget_add_controller(seqf[k], GTK_EVENT_CONTROLLER(dc));
+        gtk_widget_set_halign(seqf[k], GTK_ALIGN_START);
         gtk_grid_attach(GTK_GRID(grid), seqf[k], c, r + 1, 1, 1);
     }
+    GtkWidget *sh = small_label("SEQUENCES  (double-click one to edit it)");
+    gtk_label_set_xalign(GTK_LABEL(sh), 0);
+    gtk_grid_attach(GTK_GRID(grid), sh, 0, 0, SEQ_KINDS, 1);
     gtk_box_append(GTK_BOX(col), grid);
 
     /* below: the parameters and DIGIDRUMS on the left, DigiSample/Rate and the SEQUENCE EDITOR on the right */
@@ -755,12 +759,12 @@ GtkWidget *inst_column_new(Editor *e)
     GtkWidget *left = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(grid), 6);
-    param_row(grid, 0, "InVol", "Instrument volume (attenuation): 0 loudest, F quietest", 0, IN_VOLUME, 1, 0, 15, FALSE);
-    param_row(grid, 1, "SeqSp", "Sequence speed: replay calls per step", 1, IN_SEQSPEED, 2, 0, 255, FALSE);
-    param_row(grid, 2, "Frq Resol", "Square and timer at the buzzer's frequency resolution", 2, IN_FREQRES, 0, 0, 1, TRUE);
-    param_row(grid, 3, "Buzz Wave", "Buzzer waveform, when the mixer's buzzer nibble is 1", 3, IN_BUZZWAVE, 1, 0, 15, FALSE);
-    param_row(grid, 4, "Start Syn", "Start sync: square, buzzer and timer restart together", 4, IN_STARTSYNC, 0, 0, 1, TRUE);
-    GtkWidget *fl = small_label("FixDet");
+    param_row(grid, 0, "Volume", "Instrument volume (attenuation): 0 loudest, F quietest", 0, IN_VOLUME, 1, 0, 15, FALSE);
+    param_row(grid, 1, "Seq. speed", "Sequence speed: replay calls per step", 1, IN_SEQSPEED, 2, 0, 255, FALSE);
+    param_row(grid, 2, "Buzzer resolution", "Square and timer at the buzzer's frequency resolution", 2, IN_FREQRES, 0, 0, 1, TRUE);
+    param_row(grid, 3, "Buzzer wave", "Buzzer waveform, when the mixer's buzzer nibble is 1", 3, IN_BUZZWAVE, 1, 0, 15, FALSE);
+    param_row(grid, 4, "Start sync", "Start sync: square, buzzer and timer restart together", 4, IN_STARTSYNC, 0, 0, 1, TRUE);
+    GtkWidget *fl = small_label("Fixed detune");
     gtk_label_set_xalign(GTK_LABEL(fl), 1);
     gtk_grid_attach(GTK_GRID(grid), fl, 0, 5, 1, 1);
     GtkWidget *fixbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
@@ -773,7 +777,7 @@ GtkWidget *inst_column_new(Editor *e)
     gtk_box_append(GTK_BOX(fixbox), param[5]);
     gtk_box_append(GTK_BOX(fixbox), param[6]);
     gtk_grid_attach(GTK_GRID(grid), fixbox, 1, 5, 1, 1);
-    param_row(grid, 6, "PulsWidth", "Pulse width (PWM timer effect): 00 is 50%, FF the thinnest", 7, IN_PULSEWIDTH, 2, 0, 255, FALSE);
+    param_row(grid, 6, "Pulse width", "Pulse width (PWM timer effect): 00 is 50%, FF the thinnest", 7, IN_PULSEWIDTH, 2, 0, 255, FALSE);
     gtk_box_append(GTK_BOX(left), grid);
 
     GtkWidget *dd = gtk_grid_new();
@@ -794,15 +798,15 @@ GtkWidget *inst_column_new(Editor *e)
         gtk_box_append(GTK_BOX(slots), drumbtn[i]);
     }
     gtk_grid_attach(GTK_GRID(dd), slots, 0, 0, 3, 1);
-    gtk_grid_attach(GTK_GRID(dd), small_label("Len"), 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(dd), small_label("Length"), 0, 1, 1, 1);
     drumlen = hexfield_new(4, 0, MYM_SAMPLE_MAX, drumlen_changed, NULL);
     gtk_widget_set_tooltip_text(drumlen, "Its length in bytes (up to $7FFF)");
     gtk_grid_attach(GTK_GRID(dd), drumlen, 1, 1, 2, 1);
     GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_add_css_class(btns, "linked");
-    gtk_box_append(GTK_BOX(btns), flat_button("Lod", "Load a sample: 8-bit signed, headerless", G_CALLBACK(drum_load), NULL));
-    gtk_box_append(GTK_BOX(btns), flat_button("Sav", "Save the sample", G_CALLBACK(drum_save), NULL));
-    gtk_box_append(GTK_BOX(btns), flat_button("Clr", "Clear the sample", G_CALLBACK(drum_clear), NULL));
+    gtk_box_append(GTK_BOX(btns), flat_button("Load", "Load a sample: 8-bit signed, headerless", G_CALLBACK(drum_load), NULL));
+    gtk_box_append(GTK_BOX(btns), flat_button("Save", "Save the sample", G_CALLBACK(drum_save), NULL));
+    gtk_box_append(GTK_BOX(btns), flat_button("Clear", "Clear the sample", G_CALLBACK(drum_clear), NULL));
     gtk_grid_attach(GTK_GRID(dd), btns, 0, 2, 3, 1);
     gtk_box_append(GTK_BOX(left), panel_frame("DIGIDRUMS", dd));
     gtk_box_append(GTK_BOX(low), left);
@@ -810,11 +814,11 @@ GtkWidget *inst_column_new(Editor *e)
     GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(grid), 6);
-    gtk_grid_attach(GTK_GRID(grid), small_label("DigiSample"), 0, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), small_label("Digidrum sample"), 0, 0, 1, 1);
     digi_sample = param[8] = hexfield_new(1, 0, 8, byte_changed, GINT_TO_POINTER(IN_DIGI));
     gtk_widget_set_tooltip_text(digi_sample, "The digidrum sample (0 none)");
     gtk_grid_attach(GTK_GRID(grid), digi_sample, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), small_label("Rate"), 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), small_label("Digidrum rate"), 0, 1, 1, 1);
     GtkWidget *rb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     rate = hexfield_new(2, 0, 255, byte_changed, GINT_TO_POINTER(IN_DIGIRATE));
     gtk_widget_set_tooltip_text(rate, "Digi rate: MFP timer data (÷4): Hz = 614400 / rate");
@@ -826,16 +830,16 @@ GtkWidget *inst_column_new(Editor *e)
 
     GtkWidget *se = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *sel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    gtk_box_append(GTK_BOX(sel), small_label("Sequ"));
+    gtk_box_append(GTK_BOX(sel), small_label("Sequence"));
     seqnum = hexfield_new(2, 0, 255, seqnum_changed, NULL);
     hexfield_set_next(seqnum, unused_seq);
     gtk_box_append(GTK_BOX(sel), seqnum);
-    gtk_box_append(GTK_BOX(sel), small_label("Dest"));
+    gtk_box_append(GTK_BOX(sel), small_label("Target"));
     seqdest = hexfield_new(2, 0, 255, seqdest_changed, NULL);
     hexfield_set_next(seqdest, unused_seq);
     gtk_box_append(GTK_BOX(sel), seqdest);
-    gtk_box_append(GTK_BOX(sel), flat_button("Cpy", "Copy this sequence to Dest", G_CALLBACK(seq_copy), NULL));
-    gtk_box_append(GTK_BOX(sel), flat_button("Clr", "Clear this sequence", G_CALLBACK(seq_clear), NULL));
+    gtk_box_append(GTK_BOX(sel), flat_button("Copy", "Copy this sequence to Target", G_CALLBACK(seq_copy), NULL));
+    gtk_box_append(GTK_BOX(sel), flat_button("Clear", "Clear this sequence", G_CALLBACK(seq_clear), NULL));
     gtk_box_append(GTK_BOX(se), sel);
     GtkWidget *lst = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     seqlist = gtk_drawing_area_new();

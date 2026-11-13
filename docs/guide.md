@@ -22,14 +22,20 @@ It started from maxYMiser's screen and has been modernised where that helps:
 - **The header bar:** undo and redo; the transport (**Song** plays the song, **Pattern** loops the patterns
   shown, **Stop**, **Record**: the keys write notes, the button turns red); the **MIDI** ports, **Export WAV**
   and the **Examples**.
-- **Top left: the panels**, a tab each:
-  - **Song:** the song list, length and repeat, speed, TC rate, mutes and the play clock.
-  - **Config:** scroll, timers, STe DMA, MIDI.
-  - **Transpose:** transpose and volume changes.
-  - **Adv. Edit:** instrument copy and remap, expand/shrink, paste mode and column mask.
-  - **Seq/Sample:** the sequence generator, Morph, the sample editor.
-  - **Zap/Pack:** clear the song or the instruments; squish.
-  - **Disk:** load and save SNDH, .MYS songs, .MYV voice sets, .MYI instruments.
+- **Top left: the panels**, a tab each. Their controls are named in words rather than maxYMiser's
+  abbreviations; hover over one for more:
+  - **Song:** the song list, its length and where it repeats from, speed, replay rate, normal or jam mode, the
+    play time, and the mutes.
+  - **Config:** whether the pattern follows playback, which channels may use timer effects, STe DMA sound, MIDI
+    in and sync, the year in saved files, and saving all that as the defaults.
+  - **Transpose:** pick where (track, pattern, song or block) and which notes (all, or the current instrument's),
+    then semitone or octave up or down, louder or quieter.
+  - **Adv. Edit:** copy an instrument, or replace one with another in the notes; expand or shrink a pattern's
+    rows; how a paste meets what's there (overwrite, overlay, underlay) and which columns cut and paste touch.
+  - **Seq/Sample:** the sequence generator and Morph; the DIGIDRUMS sample's volume, pitch and conversions.
+  - **Zap/Pack:** clear the song or the instruments; tidy up (maxYMiser's Squish: duplicates merged, gaps
+    closed).
+  - **Disk:** load and save SNDH tunes, voice sets (.myv), song data (.mys) and instruments (.myi).
   - **Help** (every key) and **About** (title and artist).
 - **Right: the instruments.** All 32 in one list, in maxYMiser's banks of eight (the keypad's 1-8 pick in the
   current bank); click a name (or its number) to pick it, double-click it to rename it. Under it the instrument editor (the de-tune matrix: which of
@@ -54,7 +60,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
    (Help → FX lists the effects).
 4. **Song** shows the song list: each position names a pattern for each track (BackSpace an empty one, Caps
    Lock a note-off, N the first unused pattern). Double-click a pattern number to edit that pattern in the channels.
-5. Save with **Disk Op. → SNDH** (or Ctrl+S): the file any SNDH player plays, and maxYMiser and mymgtk open.
+5. Save with **Disk → Save → SNDH tune** (or Ctrl+S): the file any SNDH player plays, and maxYMiser and mymgtk open.
 
 The **Help** panel lists every key. maxYMiser's are taken by their place on the keyboard, so they sit where they
 did on the ST, whatever your keyboard's layout. Page Up and Page Down stand in for the ST's Help and Undo keys.
@@ -65,4 +71,4 @@ did on the ST, whatever your keyboard's layout. Page Up and Page Down stand in f
 - `docs/midi.md`: MIDI.
 - `docs/re/`: maxYMiser's file formats and behaviour, as read from its code (the reference for this program).
 - mymgtk's own settings (the last folder used, the MIDI ports) are in `~/.config/mymgtk/mymgtk.ini`;
-  maxYMiser's configuration is `~/.config/mymgtk/MYM.CNF`, in its own format (Config → Save CNF).
+  maxYMiser's configuration is `~/.config/mymgtk/MYM.CNF`, in its own format (Config → Save as defaults).

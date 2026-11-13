@@ -13,11 +13,11 @@ There is no TOS and nothing taken from the editor.
 | Right Shift | record, and play the patterns (Ctrl: from the top) |
 | Space, STOP | stop (when stopped, Space switches recording on and off) |
 | note keys | the note sounds as you type it, with the current instrument (on the DMA track, the DIGIDRUMS sample) |
-| mutes (Normal) | a muted track starts no new notes (the replayer's own channel mutes) |
+| mutes (Song tab, or click a channel's name) | a muted track starts no new notes (the replayer's own channel mutes) |
 
-With Config's Scroll on, the pattern follows playback; the row playing is marked. Normal's Time is the play
+With Config's "The pattern follows playback" on, the row playing is marked. The Song tab's Play time is the play
 clock (from PLAY, held at STOP, M:SS up to 9:59 as on the ST). To give an SNDH its length, play the song to its
-end, stop, tick Disk Op.'s Time and save: as in maxYMiser, the clock is what's written.
+end, stop, tick Disk's "Save the play time as its length" and save: as in maxYMiser, the clock is what's written.
 
 Edits reach the replayer while it plays, as in maxYMiser: the song is in the emulated ST's memory as the editor
 keeps it in its own (every pattern unpacked, all 256 sequences), and each edit copies the song list, patterns,
