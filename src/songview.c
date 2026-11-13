@@ -287,6 +287,89 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     }
 }
 
+/* right-click a cell: copy, paste or clear its pattern (the pattern itself, wherever the song uses it). Pasting on
+ * a preset (empty, note-off, jam loop) takes the first unused pattern for the cell. */
+static uint8_t pat_clip[MYM_ROWS][MYM_ROWBYTES];
+static bool pat_clip_full;
+static GtkWidget *pat_menu, *pat_menu_btn[3];
+
+static void pat_menu_do(GtkButton *b, gpointer d)
+{
+    (void)b;
+    Editor *e = g_object_get_data(G_OBJECT(pat_menu), "editor");
+    MymSong *s = e->song;
+    int what = GPOINTER_TO_INT(d);
+    gtk_popover_popdown(GTK_POPOVER(pat_menu));
+    uint8_t *cell = &s->songlist[e->songpos][e->songtrack];
+    int p = *cell;
+    if (what == 0) {
+        memcpy(pat_clip, s->patterns[p], sizeof pat_clip);
+        pat_clip_full = true;
+        ed_status(e, "Pattern %02X copied", p);
+        return;
+    }
+    if (what == 1 && p >= MYM_REAL_PATTERNS) {
+        p = mym_first_unused_pattern(s);
+        if (p < 0) { ed_status(e, "Every pattern is in use"); return; }
+    }
+    ed_checkpoint(e);
+    *cell = (uint8_t)p;
+    if (e->songpos >= s->length && s->length)
+        s->length = (uint8_t)MIN(255, e->songpos + 1);
+    if (what == 1) memcpy(s->patterns[p], pat_clip, sizeof pat_clip);
+    else memset(s->patterns[p], 0, sizeof pat_clip);
+    ed_set_songpos(e, e->songpos);
+    ed_changed(e);
+    ed_status(e, what == 1 ? "Pattern %02X pasted (Undo takes it back)" : "Pattern %02X cleared (Undo brings it back)", p);
+}
+
+static void on_menu(GtkGestureClick *g, int n, double x, double y, gpointer data)
+{
+    (void)n;
+    SongView *v = data;
+    Editor *e = v->e;
+    int h = gtk_widget_get_height(e->songgrid) - v->ch;
+    if (y < v->ch) return;
+    int top = MAX(0, e->songpos - (h / v->ch) / 2);
+    int pos = top + (int)((y - v->ch) / v->ch);
+    int col = (int)((x / v->cw - 4.5) / 3);
+    if (col < 0 || col >= 4 || pos < 0 || pos >= MYM_SONGLEN) return;
+    gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    gtk_widget_grab_focus(e->songgrid);
+    e->songtrack = col;
+    v->digit = 0;
+    ed_set_songpos(e, pos);
+    if (!pat_menu) {
+        pat_menu = gtk_popover_new();
+        gtk_popover_set_has_arrow(GTK_POPOVER(pat_menu), FALSE);
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        for (int i = 0; i < 3; i++) {
+            pat_menu_btn[i] = gtk_button_new_with_label("");
+            gtk_widget_add_css_class(pat_menu_btn[i], "flat");
+            g_signal_connect(pat_menu_btn[i], "clicked", G_CALLBACK(pat_menu_do), GINT_TO_POINTER(i));
+            gtk_box_append(GTK_BOX(box), pat_menu_btn[i]);
+        }
+        gtk_popover_set_child(GTK_POPOVER(pat_menu), box);
+        gtk_widget_set_parent(pat_menu, e->songgrid);
+        g_object_set_data(G_OBJECT(pat_menu), "editor", e);
+    }
+    int p = e->song->songlist[pos][col];
+    bool real = p < MYM_REAL_PATTERNS;
+    char t[40];
+    g_snprintf(t, sizeof t, real ? "Copy pattern %02X" : "Copy (a preset)", p);
+    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[0]), t);
+    if (real) g_snprintf(t, sizeof t, "Paste over pattern %02X", p);
+    else g_strlcpy(t, "Paste as a new pattern", sizeof t);
+    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[1]), t);
+    g_snprintf(t, sizeof t, real ? "Clear pattern %02X" : "Clear (a preset)", p);
+    gtk_button_set_label(GTK_BUTTON(pat_menu_btn[2]), t);
+    gtk_widget_set_sensitive(pat_menu_btn[0], real);
+    gtk_widget_set_sensitive(pat_menu_btn[1], pat_clip_full);
+    gtk_widget_set_sensitive(pat_menu_btn[2], real);
+    gtk_popover_set_pointing_to(GTK_POPOVER(pat_menu), &(GdkRectangle){(int)x, (int)y, 1, 1});
+    gtk_popover_popup(GTK_POPOVER(pat_menu));
+}
+
 static gboolean on_scroll(GtkEventControllerScroll *c, double dx, double dy, gpointer data)
 {
     (void)c; (void)dx;
@@ -327,6 +410,10 @@ GtkWidget *song_view_new(Editor *e)
     GtkGesture *click = gtk_gesture_click_new();
     g_signal_connect(click, "pressed", G_CALLBACK(on_click), v);
     gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(click));
+    GtkGesture *menu = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(menu), GDK_BUTTON_SECONDARY);
+    g_signal_connect(menu, "pressed", G_CALLBACK(on_menu), v);
+    gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(menu));
     GtkEventController *sc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
     g_signal_connect(sc, "scroll", G_CALLBACK(on_scroll), e);
     gtk_widget_add_controller(area, sc);
