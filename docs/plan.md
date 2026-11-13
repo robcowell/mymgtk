@@ -105,5 +105,11 @@ for sound.
   mutes, settings live, the pattern following, Normal's play clock saved as the SNDH TIME (as the editor:
   `sub_342cc` writes the clock's three digits). Checked against Hatari (`tools/hatari-compare.sh`): YM writes
   identical, timer periods equal, sound within 0.3 dB. SDL2 output.
+- **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
+  `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
+  STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against
+  Hatari (YM writes identical; sound correlation 0.89 and 0.94; 1.00 on a DMA timing test). `make test` checks
+  they're what mkexamples makes and save back byte-identical. Found: a DMA note whose volume is above the song's
+  DMA volume levels (state $38) is silent.
 - **M3 left for later:** edits reaching the replayer while it plays (now: at the next play); exporting WAV
   from the UI (`tests/play_wav` renders one); "play pattern from the cursor row" (Shift+`).

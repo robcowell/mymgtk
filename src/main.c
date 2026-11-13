@@ -369,6 +369,92 @@ static const char *CSS =
     ".inst-names row { min-height: 0; padding: 1px 0; }"
     "frame > label { margin: 0 4px; }";
 
+/* ---------------------------------------------------------------- the example songs (examples/README.md) */
+/* MYMGTK_EXAMPLES, else examples/ beside the program, else the installed data folder */
+static char *examples_dir(void)
+{
+    const char *env = g_getenv("MYMGTK_EXAMPLES");
+    if (env)
+        return g_strdup(env);
+    char *exe = g_file_read_link("/proc/self/exe", NULL);
+    if (exe) {
+        char *dir = g_path_get_dirname(exe);
+        char *ex = g_build_filename(dir, "examples", NULL);
+        g_free(dir);
+        g_free(exe);
+        if (g_file_test(ex, G_FILE_TEST_IS_DIR))
+            return ex;
+        g_free(ex);
+    }
+    for (const char *const *d = g_get_system_data_dirs(); *d; d++) {
+        char *ex = g_build_filename(*d, "mymgtk", "examples", NULL);
+        if (g_file_test(ex, G_FILE_TEST_IS_DIR))
+            return ex;
+        g_free(ex);
+    }
+    return NULL;
+}
+
+static void open_example(GSimpleAction *a, GVariant *param, gpointer data)
+{
+    (void)a;
+    Editor *e = data;
+    char *dir = examples_dir();
+    if (!dir)
+        return;
+    char *path = g_build_filename(dir, g_variant_get_string(param, NULL), NULL);
+    ed_stop(e);
+    ed_load(e, path);
+    g_free(path);
+    g_free(dir);
+}
+
+/* the menu: the examples' SNDH titles, in their file names' order */
+static GtkWidget *examples_button(Editor *e)
+{
+    GtkWidget *b = gtk_menu_button_new();
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(b), "Examples");
+    gtk_widget_set_tooltip_text(b, "Open an example song");
+    char *dir = examples_dir();
+    GDir *d = dir ? g_dir_open(dir, 0, NULL) : NULL;
+    if (!d) {
+        gtk_widget_set_sensitive(b, FALSE);
+        g_free(dir);
+        return b;
+    }
+    GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
+    for (const char *n; (n = g_dir_read_name(d));)
+        if (g_str_has_suffix(n, ".SND") || g_str_has_suffix(n, ".snd"))
+            g_ptr_array_add(names, g_strdup(n));
+    g_dir_close(d);
+    g_ptr_array_sort_values(names, (GCompareFunc)g_strcmp0);
+    GMenu *menu = g_menu_new();
+    for (guint i = 0; i < names->len; i++) {
+        const char *n = g_ptr_array_index(names, i);
+        char *path = g_build_filename(dir, n, NULL);
+        MymSong *s = mym_new();
+        char *label = !mym_load_file(s, path) && s->title[0]
+                          ? g_strdup_printf("%s%s%s", s->title, s->artist[0] ? " · " : "", s->artist)
+                          : g_strdup(n);
+        mym_free(s);
+        GMenuItem *it = g_menu_item_new(label, NULL);
+        g_menu_item_set_action_and_target_value(it, "win.example", g_variant_new_string(n));
+        g_menu_append_item(menu, it);
+        g_object_unref(it);
+        g_free(label);
+        g_free(path);
+    }
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(b), G_MENU_MODEL(menu));
+    g_object_unref(menu);
+    GSimpleAction *act = g_simple_action_new("example", G_VARIANT_TYPE_STRING);
+    g_signal_connect(act, "activate", G_CALLBACK(open_example), e);
+    g_action_map_add_action(G_ACTION_MAP(e->window), G_ACTION(act));
+    g_object_unref(act);
+    g_ptr_array_unref(names);
+    g_free(dir);
+    return b;
+}
+
 static void activate(GtkApplication *app, gpointer data)
 {
     (void)data;
@@ -394,6 +480,7 @@ static void activate(GtkApplication *app, gpointer data)
     g_signal_connect_swapped(redo, "clicked", G_CALLBACK(ed_redo), e);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), undo);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), redo);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hb), examples_button(e));
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
 
     /* maxYMiser's screen: [panel area | buttons] over the channels, the instruments down the right */

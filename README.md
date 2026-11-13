@@ -14,6 +14,10 @@ saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (IC
   the song or a pattern, jam notes as you type, mute tracks, follow playback; checked against Hatari with
   `tools/hatari-compare.sh`.
 
+- **Example songs** (`examples/README.md`, the Examples menu): three tunes written for mymgtk showing square,
+  noise and arpeggios, the timer effects (SID, sync-buzzer, PWM), and STe DMA drums; and gwEm's own three
+  examples. They're made in code by `tools/mkexamples.c` (`make examples`).
+
 gwEm's replayer (public domain) is in `third_party/`; saved SNDH files carry it, assembled from that source.
 The YM2149 and STe sound emulation is ported from Hatari (GPL-2.0-or-later, `third_party/hatari/`); mymgtk is
 licensed GPL-3.0-or-later (`LICENSE`).

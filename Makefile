@@ -85,7 +85,10 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player
+test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
+	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
+	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
+	tests/test_examples examples
 	tests/test_player
 	tests/test_ym
 	tests/test_mfp
@@ -94,6 +97,18 @@ test: tests/test_format tests/test_ice $(CHIP_TESTS) tests/test_player
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys tools/mkexamples tests/test_examples $(CHIP_TESTS)
 
 .PHONY: all clean test
+
+# the example songs (original tunes made in code: tools/mkexamples.c, examples/README.md)
+tools/mkexamples: tools/mkexamples.c $(ENGINE) src/replay_data.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+examples: tools/mkexamples
+	tools/mkexamples examples
+
+tests/test_examples: tests/test_examples.c $(ENGINE) src/replay_data.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+.PHONY: examples

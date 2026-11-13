@@ -201,7 +201,7 @@ Offsets relative to +008 (the replayer's `a0`). Most are editor UI state that is
 | 32 | midiinst5 | |
 | 33 | midichan5 | |
 | 34-37 | nextpattern1..4 | jam mode |
-| 38 | **stedmavolume** | 0..3: number of extra pre-shifted DMA volume levels |
+| 38 | **stedmavolume** | 0..3: number of extra pre-shifted DMA volume levels; a DMA note whose volume (+ track volume) is above it doesn't play [R `.dmadoresample`] |
 | 39 | midilatency | |
 | 3A | editorvolume | editor "Vol" (used by manual note play) |
 | 3B-3F | reserved (5) | 0 in all examples |

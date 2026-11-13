@@ -34,6 +34,7 @@ make test MYMGTK_ORIG=<unpacked MYM_V167 folder> MYMGTK_ICE=<files maxYMiser ICE
 tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/load_corpus.c src/model.o src/format.o)
 make tests/play_wav tests/tomys
 tests/play_wav REPLAY.BIN SONG.MYV SONG.MYS SECONDS OUT.WAV [TC]   # MYM_TRACE=<file> logs YM writes, MYM_RATE=<Hz>
+make examples               # rebuild examples/ from tools/mkexamples.c (make test checks they match)
 tools/hatari-compare.sh SONG [DIR]   # the engine against Hatari (needs vasm, hatari, TOS, ffmpeg, PYTHON with numpy)
 ```
 
