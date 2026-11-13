@@ -912,6 +912,18 @@ static void toggle_mutes(Editor *e, uint8_t mask)
     gtk_widget_queue_draw(e->pattern);
 }
 
+/* a channel soloed: the others shown muted; soloed already, all heard again */
+static void solo(Editor *e, uint8_t mask)
+{
+    MymSong *s = e->song;
+    uint8_t all = ed_shown_tracks(e) > 3 ? 0x1F : 0x07;
+    if ((s->state[ST_MUTES] & all) == (all & ~mask)) s->state[ST_MUTES] &= (uint8_t)~all;
+    else s->state[ST_MUTES] = (uint8_t)((s->state[ST_MUTES] & ~all) | (all & ~mask));
+    if (e->sound) player_sync(s);
+    ed_refresh_controls(e);
+    gtk_widget_queue_draw(e->pattern);
+}
+
 /* a note key let go: the note it auditioned stops (2.1) */
 static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModifierType mods, gpointer data)
 {
@@ -933,12 +945,15 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
     int h = gtk_widget_get_height(e->pattern) - HEAD * v->ch;
     int visible = h / v->ch;
     int cx = (int)(x / v->cw);
-    if (y < v->ch) {                            /* a channel's name: mute it, or hear it again */
+    bool right = gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(g)) == GDK_BUTTON_SECONDARY;
+    if (y < v->ch) {                            /* a channel's name: mute it (right: solo it), or hear it again */
         for (int t = 0; t < ed_shown_tracks(e); t++)
             if (x >= track_x(t) * v->cw - GAP / 2.0 * v->cw && x < (track_x(t) + track_chars(t) + GAP / 2.0) * v->cw)
-                toggle_mutes(e, t < 3 ? (uint8_t)(1 << t) : 0x18);
+                (right ? solo : toggle_mutes)(e, t < 3 ? (uint8_t)(1 << t) : 0x18);
         return;
     }
+    if (right)
+        return;
     if (y < HEAD * v->ch)
         return;
     int row = e->row - visible / 2 + (int)((y - HEAD * v->ch) / v->ch);
@@ -952,7 +967,6 @@ static void on_click(GtkGestureClick *g, int n, double x, double y, gpointer dat
                 e->col = c;
             }
         }
-    (void)g;
     describe_cursor(e);
     gtk_widget_queue_draw(e->pattern);
 }
@@ -1028,6 +1042,7 @@ GtkWidget *pattern_view_new(Editor *e)
     g_signal_connect(k, "key-released", G_CALLBACK(on_release), e);
     gtk_widget_add_controller(area, k);
     GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), 0);   /* (left and right) */
     g_signal_connect(click, "pressed", G_CALLBACK(on_click), v);
     gtk_widget_add_controller(area, GTK_EVENT_CONTROLLER(click));
     GtkEventController *sc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);

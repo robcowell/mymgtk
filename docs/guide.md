@@ -41,7 +41,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under
   each channel's name says which column is which (Nt In V Fx1 Fx2; Nt S V), in the fields' colours, and the
   channel and field the cursor is in are lit. Click a channel's name to mute it (its header turns red) and again
-  to hear it; the DMA track's mutes both its channels (Shift+R and Shift+T mute them one at a time). Under the channels, a line says what the field under the cursor
+  to hear it; right-click it to solo it (the other channels muted), and again to hear them all; the DMA track's mutes both its channels (Shift+R and Shift+T mute them one at a time). Under the channels, a line says what the field under the cursor
   holds, in words. **Ctrl+= / Ctrl+- / Ctrl+0** (or Ctrl+scroll) make their text bigger, smaller or as it was.
 
 ## Getting started
