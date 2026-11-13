@@ -31,4 +31,18 @@ typedef enum { TUNE_OCT_UP, TUNE_SEMI_UP, TUNE_FINE_UP, TUNE_OCT_DOWN, TUNE_SEMI
 void mym_sample_tune(MymSong *s, int sample, MymTune t);          /* up: shorter (higher), down: longer */
 void mym_tune_reset(void);         /* the tuning phases back to 0 (they last the session, as in maxYMiser) */
 
+/* what's used (maxYMiser's tables, docs/re/squish-seqgen.md): patterns in the song and shown; sequences from
+ * instruments and the L A V M N F I effects; 'N' takes the first one that isn't (-1: none free) */
+void mym_patterns_used(const MymSong *s, bool used[256]);
+void mym_sequences_used(const MymSong *s, bool used[256]);
+int mym_first_unused_pattern(const MymSong *s);
+int mym_first_unused_sequence(const MymSong *s);
+/* Zap/Pack's squish: duplicates merged into the lowest, presets for empty / note-off patterns, the gaps closed */
+void mym_squish_patterns(MymSong *s);
+void mym_squish_sequences(MymSong *s);
+/* S.E.Ext.: generate (or modify: add to) sequence q's words over its length: a ramp (osc 0) or osc triangles,
+ * up (Min to Max) or down; false if nothing could be written. Morph fills the sequences between c and d. */
+bool mym_seq_generate(MymSong *s, int q, uint16_t min, uint16_t max, int osc, bool modify, bool down);
+int mym_seq_morph(MymSong *s, int c, int d);
+
 #endif

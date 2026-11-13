@@ -28,12 +28,6 @@ static GtkWidget *section_title(const char *t)
 static GtkWidget *vbox(int sp) { return gtk_box_new(GTK_ORIENTATION_VERTICAL, sp); }
 static GtkWidget *hbox(int sp) { return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp); }
 
-static void later(GtkWidget *w, const char *what)
-{
-    gtk_widget_set_sensitive(w, FALSE);
-    gtk_widget_set_tooltip_text(w, what);
-}
-
 /* ---------------------------------------------------------------- About */
 static GtkWidget *title_entry, *artist_entry;
 
@@ -480,8 +474,28 @@ static void zap_update(GtkButton *b, gpointer d)
     char t[16];
     g_snprintf(t, sizeof t, "%02X", mym_used_sequences(E->song) - 1);
     gtk_label_set_text(GTK_LABEL(last_seq), t);
-    g_snprintf(t, sizeof t, "%02X", mym_pattern_used_max(E->song));
+    bool used[256];
+    mym_patterns_used(E->song, used);
+    int last = -1;
+    for (int p = 0; p < MYM_REAL_PATTERNS; p++) if (used[p]) last = p;
+    if (last >= 0) g_snprintf(t, sizeof t, "%02X", last);
+    else g_strlcpy(t, "--", sizeof t);
     gtk_label_set_text(GTK_LABEL(last_patt), t);
+}
+
+/* Squish (docs/re/squish-seqgen.md 1.2): 0 both (patterns first), 1 patterns, 2 sequences */
+static void squish(GtkButton *b, gpointer d)
+{
+    (void)b;
+    int what = GPOINTER_TO_INT(d);
+    ed_checkpoint(E);
+    if (what != 2) mym_squish_patterns(E->song);
+    if (what != 1) mym_squish_sequences(E->song);
+    if (what != 2) ed_set_songpos(E, E->song->state[ST_SONGPOS]);
+    ed_changed(E);
+    inst_panel_refresh(E);
+    zap_update(NULL, NULL);
+    ed_status(E, "Squished: duplicates merged and the gaps closed (Undo brings them back)");
 }
 
 static GtkWidget *zap_panel(void)
@@ -499,9 +513,10 @@ static GtkWidget *zap_panel(void)
     gtk_grid_attach(GTK_GRID(g), small_label("Squish"), 0, 2, 1, 1);
     for (int i = 0; i < 3; i++) {
         gtk_grid_attach(GTK_GRID(g), flat_button("ZAP", "Clear (asks first)", G_CALLBACK(zap), GINT_TO_POINTER(i)), i + 1, 1, 1, 1);
-        GtkWidget *p = flat_button("PACK", NULL, NULL, NULL);
-        later(p, "Squish (removing duplicates, renumbering) comes with milestone 4");
-        gtk_grid_attach(GTK_GRID(g), p, i + 1, 2, 1, 1);
+        static const char *TIP[3] = {"Squish the patterns, then the sequences",
+                                     "Merge identical patterns, make empty and note-off ones presets, close the gaps (renumbers them)",
+                                     "Merge identical sequences and close the gaps (renumbers them)"};
+        gtk_grid_attach(GTK_GRID(g), flat_button("PACK", TIP[i], G_CALLBACK(squish), GINT_TO_POINTER(i)), i + 1, 2, 1, 1);
         GtkWidget *l = small_label(H2[i]);
         gtk_label_set_xalign(GTK_LABEL(l), 0.5);
         gtk_grid_attach(GTK_GRID(g), l, i + 1, 3, 1, 1);
@@ -902,6 +917,46 @@ static void start_changed(GtkWidget *w, int v, gpointer d)
     ed_changed(E);
 }
 
+/* the sequence generator (docs/re/squish-seqgen.md 2, 3): Minimum, Maximum, Oscillations; on the current
+ * sequence (the sequence editor's Sequ) */
+static int gen_min, gen_max, gen_osc;
+static void gen_field(GtkWidget *w, int v, gpointer d)
+{
+    (void)w;
+    int k = GPOINTER_TO_INT(d);
+    if (k == 0) gen_min = v; else if (k == 1) gen_max = v; else gen_osc = v;
+}
+
+static void gen_clicked(GtkButton *b, gpointer d)
+{
+    (void)b;
+    int code = GPOINTER_TO_INT(d);              /* modify*2 + down */
+    int q = E->song->state[ST_CURSEQ];
+    ed_checkpoint(E);
+    if (!mym_seq_generate(E->song, q, (uint16_t)gen_min, (uint16_t)gen_max, gen_osc, code >= 2, code & 1)) {
+        g_ptr_array_remove_index(E->undo, E->undo->len - 1);
+        ed_status(E, "Sequence %02X is too short for that (%s)", q, gen_osc ? "two steps per oscillation" : "two steps");
+        return;
+    }
+    ed_changed(E);
+    ed_status(E, "Sequence %02X %s", q, code >= 2 ? "modified" : "generated");
+}
+
+static void morph_clicked(GtkButton *b, gpointer d)
+{
+    (void)b; (void)d;
+    int c = E->song->state[ST_CURSEQ], t = E->song->state[ST_DESTSEQ];
+    ed_checkpoint(E);
+    int n = mym_seq_morph(E->song, c, t);
+    if (!n) {
+        g_ptr_array_remove_index(E->undo, E->undo->len - 1);
+        ed_status(E, "Morph needs Sequ and Dest the same length, with a sequence between them");
+        return;
+    }
+    ed_changed(E);
+    ed_status(E, "Morphed %d sequence%s between %02X and %02X", n, n == 1 ? "" : "s", MIN(c, t), MAX(c, t));
+}
+
 static GtkWidget *seext_panel(void)
 {
     GtkWidget *b = hbox(12);
@@ -912,8 +967,10 @@ static GtkWidget *seext_panel(void)
     static const char *F[3] = {"Minimum", "Maximum", "Oscillations"};
     for (int i = 0; i < 3; i++) {
         gtk_grid_attach(GTK_GRID(g), small_label(F[i]), 0, i, 1, 1);
-        GtkWidget *h = hexfield_new(4, 0, 0xFFFF, NULL, NULL);
-        later(h, "The sequence generator comes with milestone 4");
+        GtkWidget *h = i < 2 ? hexfield_new(4, 0, 0xFFFF, gen_field, GINT_TO_POINTER(i))
+                             : hexfield_new(1, 0, 0xF, gen_field, GINT_TO_POINTER(i));
+        static const char *TIP[3] = {"The low value", "The high value", "Triangles over the sequence's length (0: one ramp)"};
+        gtk_widget_set_tooltip_text(h, TIP[i]);
         gtk_grid_attach(GTK_GRID(g), h, 1, i, 1, 1);
     }
     gtk_box_append(GTK_BOX(left), g);
@@ -927,13 +984,15 @@ static GtkWidget *seext_panel(void)
         for (int c = 1; c <= 2; c++) {
             GtkWidget *bt = gtk_button_new();
             gtk_widget_set_size_request(bt, 34, 18);
-            later(bt, "The sequence generator comes with milestone 4");
+            static const char *TIP[2][2] = {{"Generate, Minimum to Maximum", "Generate, Maximum to Minimum"},
+                                           {"Add to the sequence, Minimum to Maximum", "Add to the sequence, Maximum to Minimum"}};
+            gtk_widget_set_tooltip_text(bt, TIP[c - 1][r - 1]);
+            g_signal_connect(bt, "clicked", G_CALLBACK(gen_clicked), GINT_TO_POINTER((c - 1) * 2 + (r - 1)));
             gtk_grid_attach(GTK_GRID(gm), bt, c, r, 1, 1);
         }
     gtk_box_append(GTK_BOX(left), gm);
-    GtkWidget *morph = flat_button("MORPH", NULL, NULL, NULL);
-    later(morph, "Morphing between sequences comes with milestone 4");
-    gtk_box_append(GTK_BOX(left), morph);
+    gtk_box_append(GTK_BOX(left), flat_button("MORPH", "Fill the sequences between Sequ and Dest, step by step from one to the other",
+                                              G_CALLBACK(morph_clicked), NULL));
     gtk_box_append(GTK_BOX(b), left);
 
     GtkWidget *right = vbox(4);

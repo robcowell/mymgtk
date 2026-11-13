@@ -251,3 +251,243 @@ void mym_sample_tune(MymSong *s, int i, MymTune t)
     }
     }
 }
+
+/* ---------------------------------------------------------------- what's used (docs/re/squish-seqgen.md) */
+void mym_patterns_used(const MymSong *s, bool used[256])
+{
+    memset(used, 0, 256);
+    int tracks = s->state[ST_DMAMODE] ? 4 : 3;
+    int entries = ((s->length - 1) & 0xFF) + 1;          /* (length 0: all 256) */
+    for (int e = 0; e < entries; e++)
+        for (int t = 0; t < tracks; t++)
+            if (s->songlist[e][t] < MYM_REAL_PATTERNS)
+                used[s->songlist[e][t]] = true;
+    for (int t = 0; t < tracks; t++)
+        used[s->state[ST_CURPATT + t]] = true;
+}
+
+static bool seq_effect(uint8_t type)
+{
+    return type && strchr("LAVMNFI", type) != NULL;
+}
+
+static void mark_pattern_seqs(const MymSong *s, int p, bool used[256])
+{
+    for (int r = 0; r < MYM_ROWS; r++) {
+        const uint8_t *row = s->patterns[p & 0xFF][r];
+        if (seq_effect(row[ROW_FX1])) used[row[ROW_FX1V]] = true;
+        if (seq_effect(row[ROW_FX2])) used[row[ROW_FX2V]] = true;
+    }
+}
+
+void mym_sequences_used(const MymSong *s, bool used[256])
+{
+    memset(used, 0, 256);
+    used[0] = true;
+    for (int e = 0; e < s->length; e++)                  /* (length 0: none) */
+        for (int t = 0; t < MYM_YM_TRACKS; t++)
+            if (s->songlist[e][t] < MYM_REAL_PATTERNS)
+                mark_pattern_seqs(s, s->songlist[e][t], used);
+    for (int t = 0; t < MYM_YM_TRACKS; t++)
+        mark_pattern_seqs(s, s->state[ST_CURPATT + t], used);
+    for (int i = 0; i < MYM_INSTRUMENTS; i++)
+        for (int k = 0; k < SEQ_KINDS; k++)
+            used[s->inst[i][IN_SEQ + k]] = true;
+}
+
+int mym_first_unused_pattern(const MymSong *s)
+{
+    bool used[256];
+    mym_patterns_used(s, used);
+    for (int p = 0; p < MYM_REAL_PATTERNS; p++)
+        if (!used[p]) return p;
+    return -1;
+}
+
+int mym_first_unused_sequence(const MymSong *s)
+{
+    bool used[256];
+    mym_sequences_used(s, used);
+    for (int q = 1; q < MYM_SEQUENCES; q++)
+        if (!used[q]) return q;
+    return -1;
+}
+
+static int last_used_pattern(const bool used[256])
+{
+    for (int p = MYM_REAL_PATTERNS - 1; p >= 0; p--)
+        if (used[p]) return p;
+    return -1;
+}
+
+/* ---------------------------------------------------------------- squish (Zap/Pack) */
+/* sub_376c4: pattern from moves to to (from left empty), every reference with it: the song list's four columns
+ * (the whole list when the length is 0, where maxYMiser runs on through 64 KB) and the current patterns */
+static void move_pattern(MymSong *s, int to, int from)
+{
+    memcpy(s->patterns[to], s->patterns[from], sizeof s->patterns[0]);
+    memset(s->patterns[from], 0, sizeof s->patterns[0]);
+    int entries = s->length ? s->length : MYM_SONGLEN;
+    for (int e = 0; e < entries; e++)
+        for (int t = 0; t < MYM_TRACKS; t++)
+            if (s->songlist[e][t] == from) s->songlist[e][t] = (uint8_t)to;
+    for (int t = 0; t < MYM_TRACKS; t++)
+        if (s->state[ST_CURPATT + t] == from) s->state[ST_CURPATT + t] = (uint8_t)to;
+}
+
+static bool zero_from(const uint8_t *p, size_t from, size_t n)
+{
+    for (size_t i = from; i < n; i++)
+        if (p[i]) return false;
+    return true;
+}
+
+void mym_squish_patterns(MymSong *s)
+{
+    bool used[256];
+    mym_patterns_used(s, used);
+    int n = last_used_pattern(used);
+    if (n < 0) return;
+    /* presets: an empty pattern becomes $FF, one with just a note off at row 0 $FE */
+    for (int p = 0; p <= n; p++) {
+        if (!used[p]) continue;
+        const uint8_t *b = &s->patterns[p][0][0];
+        uint32_t first4 = (uint32_t)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]);
+        int preset = first4 == 0 ? MYM_PAT_EMPTY : first4 == 0x01000000 ? MYM_PAT_NOTEOFF : -1;
+        if (preset >= 0 && zero_from(b, 4, MYM_ROWS * MYM_ROWBYTES))
+            move_pattern(s, preset, p);
+    }
+    /* duplicates: each set of identical patterns becomes its lowest */
+    mym_patterns_used(s, used);
+    n = last_used_pattern(used);
+    if (n < 0) return;
+    int lowest = 0;
+    while (!used[lowest]) lowest++;
+    for (int hi = n; hi != lowest;) {
+        for (int lo = 0; lo < hi; lo++)
+            if (used[lo] && !memcmp(s->patterns[lo], s->patterns[hi], sizeof s->patterns[0]))
+                move_pattern(s, lo, hi);
+        do hi--; while (hi > lowest && !used[hi]);
+    }
+    /* close the gaps: the highest into the lowest hole, again and again (not in order) */
+    for (;;) {
+        mym_patterns_used(s, used);
+        int last = last_used_pattern(used), hole = -1;
+        for (int p = 0; p < MYM_REAL_PATTERNS && hole < 0; p++)
+            if (!used[p]) hole = p;
+        if (last < 0 || hole < 0 || last < hole) break;
+        move_pattern(s, hole, last);
+    }
+    memcpy(s->state + ST_CURPATT, s->songlist[s->state[ST_SONGPOS]], 4);
+}
+
+static void rewrite_seq_refs(MymSong *s, int p, int from, int to)
+{
+    for (int r = 0; r < MYM_ROWS; r++) {
+        uint8_t *row = s->patterns[p & 0xFF][r];
+        if (seq_effect(row[ROW_FX1]) && row[ROW_FX1V] == from) row[ROW_FX1V] = (uint8_t)to;
+        if (seq_effect(row[ROW_FX2]) && row[ROW_FX2V] == from) row[ROW_FX2V] = (uint8_t)to;
+    }
+}
+
+/* sub_3744c: sequence from moves to to (from left as an empty one), with its references: the instruments'
+ * fields but not the PWM one, and the L A V M N F I effects (not 8): maxYMiser's own omissions, kept */
+static void move_sequence(MymSong *s, int to, int from)
+{
+    memcpy(s->seq[to], s->seq[from], MYM_SEQBYTES);
+    memset(s->seq[from], 0, MYM_SEQBYTES);
+    s->seq[from][126] = 1;
+    for (int i = 0; i < MYM_INSTRUMENTS; i++)
+        for (int k = 0; k < SEQ_PWM; k++)
+            if (s->inst[i][IN_SEQ + k] == from) s->inst[i][IN_SEQ + k] = (uint8_t)to;
+    for (int e = 0; e < s->length; e++)
+        for (int t = 0; t < MYM_YM_TRACKS; t++)
+            rewrite_seq_refs(s, s->songlist[e][t], from, to);
+    for (int t = 0; t < MYM_YM_TRACKS; t++)
+        rewrite_seq_refs(s, s->state[ST_CURPATT + t], from, to);
+}
+
+void mym_squish_sequences(MymSong *s)
+{
+    bool used[256];
+    mym_sequences_used(s, used);
+    int hi = 255;
+    while (hi > 0 && !used[hi]) hi--;
+    while (hi != 0) {                            /* duplicates (sequence 0, the empty one, takes part) */
+        for (int lo = 0; lo < hi; lo++)
+            if (used[lo] && !memcmp(s->seq[lo], s->seq[hi], MYM_SEQBYTES))
+                move_sequence(s, lo, hi);
+        do hi--; while (hi > 0 && !used[hi]);
+    }
+    for (int stuck = -1;;) {
+        mym_sequences_used(s, used);
+        int last = 255, hole = -1;
+        while (last > 0 && !used[last]) last--;
+        for (int q = 1; q < MYM_SEQUENCES && hole < 0; q++)
+            if (!used[q]) hole = q;
+        /* (an instrument's PWM field isn't rewritten but counts as a use, so its sequence can stay the last used
+         * however often it moves: maxYMiser's loop never ends then (sub_373d0 $3742e); here it stops) */
+        if (hole < 0 || last < hole || last == stuck) break;
+        move_sequence(s, hole, last);
+        stuck = last;
+    }
+    s->state[0x1E] = 0;                           /* (the sequence editor's step) */
+}
+
+/* ---------------------------------------------------------------- the sequence generator and Morph (S.E.Ext.) */
+static uint16_t lerp16(uint16_t a, uint16_t b, int i, int n)
+{
+    int32_t d = (int16_t)(uint16_t)(b - a);
+    return (uint16_t)(a + d * i / n);
+}
+
+bool mym_seq_generate(MymSong *s, int q, uint16_t min, uint16_t max, int osc, bool modify, bool down)
+{
+    int len = s->seq[q][126];
+    uint16_t a = down ? max : min, b = down ? min : max;
+    int at = 0;
+#define OUT(v) do { uint16_t v_ = (v); mym_seq_setword(s, q, at, modify ? (uint16_t)(v_ + mym_seq_word(s, q, at)) : v_); at++; } while (0)
+    if (osc == 0) {                                /* a ramp, A to B */
+        int n = len - 1;
+        if (n <= 0) return false;                  /* (maxYMiser divides by zero here) */
+        for (int i = 0; i <= n; i++) OUT(lerp16(a, b, i, n));
+        return true;
+    }
+    int rem = len, k = osc;                        /* triangles: each rises from A toward B, then falls */
+    bool wrote = false;
+    for (;;) {
+        int seg = rem / k;
+        if (seg < 2) break;
+        int h1 = (seg + 1) >> 1, h2 = seg - h1;
+        for (int i = 0; i < h1; i++) OUT(lerp16(a, b, i, h1));
+        for (int i = 0; i < h2; i++) OUT(lerp16(b, a, i, h2));
+        wrote = true;
+        if (--k == 0) break;
+        rem -= seg;
+    }
+#undef OUT
+    return wrote;
+}
+
+int mym_seq_morph(MymSong *s, int c, int d)
+{
+    if (c == d) return 0;
+    int lo = c < d ? c : d, hi = c < d ? d : c;   /* (maxYMiser compares them signed: it runs away across $80) */
+    int len = s->seq[lo][126];
+    if (len != s->seq[hi][126]) return 0;          /* (lengths must match) */
+    int n = hi - lo;
+    if (n < 2) return 0;                           /* (side by side: maxYMiser divides by zero) */
+    int cur = lo, made = 0;
+    for (;;) {
+        int next = cur + 1;
+        for (int w = 0; w < MYM_SEQSTEPS; w++) {
+            uint16_t a = mym_seq_word(s, cur, w), b = mym_seq_word(s, hi, w);
+            mym_seq_setword(s, next, w, (uint16_t)(a + (int16_t)(uint16_t)(b - a) / n));
+        }
+        s->seq[next][126] = (uint8_t)len;          /* (its repeat stays as it was) */
+        made++;
+        if (--n == 1) break;
+        cur = next;
+    }
+    return made;
+}
