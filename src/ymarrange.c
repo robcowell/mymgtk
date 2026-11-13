@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "engine/player.h"
+#include "starter.h"
 #include "ym.h"
 
 #define RULERH 26
@@ -611,6 +612,7 @@ static void on_ste(GObject *o, GParamSpec *p, gpointer d)
     if (on == ym_ste()) return;
     ym_begin();
     ym_song->state[ST_DMAMODE] = on ? 1 : 0;
+    if (on) starter_ste_kit(ym_song);          /* (a kit in the empty sample slots) */
     ym_edited();
     ym_status(on ? "The STe drums lane plays samples through the STe's DMA sound: the song now needs an STe."
                  : "Plain ST: the drums lane is hidden (its clips are kept).");

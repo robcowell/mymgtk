@@ -845,7 +845,7 @@ static void on_activate(GtkApplication *application, gpointer data)
     GtkWidget *content = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
     gtk_paned_set_start_child(GTK_PANED(content), arrange_view_new());
     gtk_paned_set_end_child(GTK_PANED(content), roll_view_new());
-    gtk_paned_set_position(GTK_PANED(content), 300);
+    gtk_paned_set_position(GTK_PANED(content), 372);
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     GtkWidget *side = sound_view_new();
     gtk_paned_set_start_child(GTK_PANED(paned), content);
@@ -912,8 +912,8 @@ static void on_activate(GtkApplication *application, gpointer data)
     if (shot) {
         const char *after = g_getenv("MYMGTK_SCREENSHOT_AFTER");
         g_timeout_add(after ? atoi(after) : 1500, screenshot, (gpointer)shot);
-    } else if (!initial_file)
-        start_welcome();
+    }
+    if (!initial_file) start_welcome();
 }
 
 int main(int argc, char **argv)

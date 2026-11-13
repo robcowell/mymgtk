@@ -30,3 +30,4 @@ tests/test_arrange
 tests/test_render
 ymonkey
 tests/test_recipe
+tests/test_starter

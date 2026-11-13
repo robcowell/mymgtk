@@ -105,7 +105,8 @@ static void set_size(void)
     gtk_widget_set_size_request(grid, KEYW + MYM_ROWS * colpx + 8, RULERH + npitch() * pitchh() + 4);
 }
 
-static const char *const drum_names[MYM_SAMPLES] = { "Sample 1", "Sample 2", "Sample 3", "Sample 4", "Sample 5",
+/* (samples 1-4 are the kit the STe switch makes: starter.c) */
+static const char *const drum_names[MYM_SAMPLES] = { "1 Kick", "2 Snare", "3 Closed hat", "4 Open hat", "Sample 5",
                                                     "Sample 6", "Sample 7", "Sample 8" };
 
 static void pitch_name(int pitch, char *buf, size_t n)

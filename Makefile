@@ -4,7 +4,7 @@ CFLAGS += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_GNU_SOURCE
 GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
-ENGINE := src/model.o src/format.o src/ice.o src/edit.o src/arrange.o src/roll.o src/recipe.o
+ENGINE := src/model.o src/format.o src/ice.o src/edit.o src/arrange.o src/roll.o src/recipe.o src/starter.o
 # needs the player (SOUND): offline rendering
 RENDER := src/render.o
 ALSA_CFLAGS := $(shell pkg-config --cflags alsa)
@@ -30,15 +30,15 @@ mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 
 # ymonkey (docs/ymonkey.md): a beginner's front end on the same engine
-YMUI := src/ymui.o src/ymarrange.o src/ymroll.o src/ymsound.o src/ymstub.o
+YMUI := src/ymui.o src/ymarrange.o src/ymroll.o src/ymsound.o src/ymstart.o src/ymexport.o
 ymonkey: $(ENGINE) $(YMUI) src/widgets.o src/audio.o $(DATA) $(SOUND) $(RENDER) src/midi.o
 	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 
-$(YMUI): %.o: %.c src/ym.h src/model.h src/format.h src/arrange.h src/roll.h src/recipe.h src/widgets.h src/audio.h src/engine/player.h src/midi.h src/render.h
+$(YMUI): %.o: %.c src/ym.h src/model.h src/format.h src/arrange.h src/roll.h src/recipe.h src/starter.h src/widgets.h src/audio.h src/engine/player.h src/midi.h src/render.h
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) $(ALSA_CFLAGS) -Isrc -c -o $@ $<
 
 # the engine has no GTK
-$(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h src/arrange.h src/roll.h src/recipe.h
+$(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h src/arrange.h src/roll.h src/recipe.h src/starter.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # gwEm's replayer, assembled from third_party/ by tools/build-replay.sh (the .bin files are committed)
@@ -113,6 +113,9 @@ tests/test_render: tests/test_render.c $(RENDER) $(SOUND) $(ENGINE) src/replay_b
 tests/test_recipe: tests/test_recipe.c $(SOUND) $(ENGINE) src/replay_bin.o src/replay_data.o
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
 
+tests/test_starter: tests/test_starter.c $(SOUND) $(ENGINE) src/replay_bin.o src/replay_data.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
+
 tests/test_reserved: tests/test_reserved.c $(SOUND) $(ENGINE) src/replay_bin.o
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lpthread -lm
 
@@ -121,7 +124,7 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/test_recipe tests/test_examples tools/mkexamples
+test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/test_recipe tests/test_starter tests/test_examples tools/mkexamples
 	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
 	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
 	tests/test_examples examples
@@ -130,6 +133,7 @@ test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(
 	tests/test_arrange examples/*.SND $(MYMGTK_ORIG)
 	tests/test_render
 	tests/test_recipe
+	tests/test_starter
 	tests/test_ym
 	tests/test_mfp
 	tests/test_dma
@@ -139,7 +143,7 @@ test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk ymonkey src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/test_recipe tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk ymonkey src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/test_reserved tests/test_arrange tests/test_render tests/test_recipe tests/test_starter tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
 
 .PHONY: all clean test
 
