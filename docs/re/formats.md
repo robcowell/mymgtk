@@ -294,6 +294,28 @@ The record offset of instrument `k` (1..32) is `+28 + (k-1)*64` in the MYV.
 Defaults seen in empty slots: params `01 00 00 00 00 20 00 00 00 00` (speed 1, digi rate $20) in EXAMPLE1/3;
 EXAMPLE2 (older) has rate 0 [V].
 
+#### 3.1.1 The reserved bytes, and ymonkey's recipe in them
+
+The replayer never reads buffer offsets 6-15, 25-31 or 40-47 [R: every access at those offsets in `sndh.s` is to
+another structure: the YM shadow, the self-modified timer code, the DMA channel buffer]. `tests/test_reserved`
+plays songs with record bytes 22-31, 42-47 and 56-63 scrambled and gets the same YM writes, cycle for cycle, and
+the same sound [V]. The editor keeps them through load and save (verbatim blocks) and clears all 64 bytes when it
+resets an instrument [E]. A .MYI keeps bytes 0-47 only (5.1), so 56-63 are lost there.
+
+ymonkey keeps an instrument's recipe in **22-31 and 42-47** (16 bytes; 56-63 are left alone):
+
+| rec | content |
+|---|---|
+| 22 | `'Y'` |
+| 23 | version (1) |
+| 24 | preset number (0 = made in the designer) |
+| 25-31, 42-43 | 9 designer parameter bytes (`src/recipe.h`) |
+| 44-47 | FNV-1a (32-bit, big-endian) of record bytes 16-21 and 32-41, then for each of the 8 sequence fields in order: `00` if 0, else `01`, the sequence's length and repeat bytes and its first *length* words |
+
+The checksum covers what the instrument plays, and sequence contents rather than numbers, so a .MYI save and load
+keeps the recipe. An instrument changed in mymgtk or maxYMiser no longer matches, and ymonkey treats it as a
+custom instrument.
+
 ### 3.2 Sequence (128 bytes) [R `dosequences`, `SEQ_LENGTH`] [V]
 
 ```
