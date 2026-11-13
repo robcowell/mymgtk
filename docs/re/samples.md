@@ -77,7 +77,7 @@ for k in 0..L-1:  p[k] = TABLE[p[k] as unsigned byte]      (p = buf + S)
 ```
 
 Two 256-entry tables indexed by the unsigned byte (`$33d2a` amplify, `$33e4e` attenuate). Both are exactly, for
-every one of the 256 entries (checked by `fit.py`):
+every one of the 256 entries:
 
 - amplify: `out = clamp(floor(v * sqrt(2) + 0.5), -128, 127)`
 - attenuate: `out = floor(v / sqrt(2) + 0.5)` (never clips)
@@ -186,7 +186,6 @@ Notes:
   disagree by one byte. Emulated over all L from phase 0: 76% exact; 24% read **one byte before the sample**
   (p[-1]: the last byte of the previous sample's buffer, or for sample 0 the last tag byte at `$6fa21`, or
   buf[S-1] when S > 0) which becomes output byte 0; with other phases it can instead drop the first source byte.
-  (`tune.py` reproduces this; feed it the real preceding byte.)
 - Writes up to p + L2; with S > 0 this can run into the next buffer (no check).
 - Trailing byte p[L2] is not written: it is old stale data (0 if the sample came from Lod/Clr and was never
   longer).

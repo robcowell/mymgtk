@@ -73,18 +73,10 @@ int mym_volume(MymSong *s, const MymRange *r, int steps) { return each_row(s, r,
 
 void mym_zap(MymSong *s, bool song, bool instruments)
 {
-    if (song) {
-        char title[27], artist[27], year[5];
-        memcpy(title, s->title, sizeof title);
-        memcpy(artist, s->artist, sizeof artist);
-        memcpy(year, s->year, sizeof year);
-        mym_clear_song(s);
-        memcpy(s->title, title, sizeof title);
-        memcpy(s->artist, artist, sizeof artist);
-        memcpy(s->year, year, sizeof year);
-    }
     if (instruments)
         mym_clear_voices(s);
+    if (song)
+        mym_clear_song(s);          /* (the title and artist go too, as in maxYMiser; the year stays) */
 }
 
 static int remap_row(uint8_t *row, int unused, int fromto)

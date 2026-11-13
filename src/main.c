@@ -288,6 +288,19 @@ static void load_cnf(Editor *e)
     g_free(path);
 }
 
+/* after Zap/Pack clears the song: MYM.CNF read again and applied if Reload is ticked (sub_2cd3e) */
+void ed_reapply_cnf(Editor *e)
+{
+    char *path = ed_cnf_path();
+    gchar *bytes = NULL;
+    gsize n = 0;
+    MymCnf c;
+    if (g_file_get_contents(path, &bytes, &n, NULL) && mym_cnf_unpack(&c, (const uint8_t *)bytes, n) && e->cnf.reload)
+        mym_cnf_apply(&c, e->song);
+    g_free(bytes);
+    g_free(path);
+}
+
 gboolean ed_save_cnf(Editor *e)
 {
     mym_cnf_capture(&e->cnf, e->song);

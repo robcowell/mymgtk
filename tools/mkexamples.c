@@ -535,6 +535,8 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof songs / sizeof *songs; i++) {
         S = mym_new();
         rng = 1;
+        S->state[ST_DMAMODE] = 0;           /* (a new song has two DMA channels; these are YM songs) */
+        S->state[ST_DMAVOL] = 0;
         songs[i].make();
         snprintf(S->artist, sizeof S->artist, "mymgtk examples");
         snprintf(S->year, sizeof S->year, "2026");

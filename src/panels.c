@@ -455,6 +455,8 @@ static void zap_done(GObject *src, GAsyncResult *res, gpointer d)
     int what = GPOINTER_TO_INT(d);
     ed_checkpoint(E);
     mym_zap(E->song, what != 2, what != 1);
+    if (what != 2)
+        ed_reapply_cnf(E);
     ed_set_songpos(E, 0);
     ed_changed(E);
     inst_panel_refresh(E);

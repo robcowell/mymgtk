@@ -63,6 +63,7 @@ void ed_load(Editor *e, const char *path);
 void ed_new_song(Editor *e, MymSong *s, const char *path);
 char *ed_cnf_path(void);
 gboolean ed_save_cnf(Editor *e);
+void ed_reapply_cnf(Editor *e);    /* (Zap: the configuration over the cleared song, if Reload is ticked) */
 
 GtkWidget *pattern_view_new(Editor *e);
 void pattern_view_redraw(Editor *e);

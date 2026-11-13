@@ -11,6 +11,8 @@ static void default_inst(uint8_t *in)
     in[IN_DIGIRATE] = 0x20;
 }
 
+/* maxYMiser's new song (its start-up and Zap/Pack's song button: sub_2bc36 zeroes, sub_2bcbc sets these;
+ * docs/re/squish-seqgen.md 1.1). The title and artist go; the year stays (it's the editor's, not the song's). */
 void mym_clear_song(MymSong *s)
 {
     memcpy(s->tag, "MYM0TRAK", 8);
@@ -19,12 +21,15 @@ void mym_clear_song(MymSong *s)
     memset(s->patterns, 0, sizeof s->patterns);
     s->length = 1;
     s->repeat = 0;
-    s->state[ST_ADD] = 1;
-    s->state[ST_OCTAVE] = 4;
-    s->state[ST_SPEED] = 6;
-    s->state[ST_TCHZ] = 50;
-    s->state[ST_TIMERS] = 7;
-    s->state[ST_CURINST] = 1;
+    static const struct { uint8_t at, v; } DEF[] = {
+        {ST_ADD, 1}, {ST_COLMASK, 0xFF}, {ST_SCROLL, 0xFF}, {ST_SPEED, 6}, {ST_TCHZ, 50}, {ST_CURINST, 1},
+        {ST_DESTINST, 1}, {0x13, 7}, {0x14, 6}, {0x17, 7}, {ST_CURSEQ, 1}, {ST_DESTSEQ, 1},
+        {0x20, 1}, {0x21, 1}, {0x22, 1}, {0x23, 1}, {ST_TIMERS, 7}, {0x28, 0}, {0x29, 1}, {0x2A, 2}, {0x2B, 3},
+        {ST_DMAMODE, 2}, {0x32, 1}, {0x33, 4}, {ST_DMAVOL, 7},
+    };
+    for (size_t i = 0; i < sizeof DEF / sizeof DEF[0]; i++)
+        s->state[DEF[i].at] = DEF[i].v;
+    s->title[0] = s->artist[0] = 0;
 }
 
 void mym_clear_voices(MymSong *s)
