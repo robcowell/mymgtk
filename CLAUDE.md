@@ -35,7 +35,7 @@ tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/l
 make tests/play_wav tests/tomys
 tests/play_wav REPLAY.BIN SONG.MYV SONG.MYS SECONDS OUT.WAV [TC]   # MYM_TRACE=<file> logs YM writes, MYM_RATE=<Hz>
 make examples               # rebuild examples/ from tools/mkexamples.c (make test checks they match)
-tools/hatari-compare-sndh.sh TUNE.SND [DIR]   # an SNDH in its own replayer (Hatari) against mymgtk's import
+tools/hatari-compare-sndh.sh TUNE.SND [DIR]   # an SNDH in its own replayer (Hatari, at its TC rate) against mymgtk's import: YM writes per call, sound
 tools/hatari-compare.sh SONG [DIR]   # the engine against Hatari (needs vasm, hatari, TOS, ffmpeg, PYTHON with numpy)
 ```
 

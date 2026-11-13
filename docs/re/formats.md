@@ -538,8 +538,11 @@ off the data:
   by a negative byte (the `MYM0DIGI` coding).
 
 Checked: all 121 load (`format.c` `load_untagged`); played against the originals' own replayers in Hatari
-(`tools/hatari-compare-sndh.sh`, and per-tick YM register comparison), the six comparable ones write the same
-periods, mixer and buzzer values on every tick (volumes differ only where timer effects write them between ticks).
+(`tools/hatari-compare-sndh.sh`: the YM writes call by call, `tools/compare_ticks.py`), 7 of 8 write the same
+periods, mixer, noise and buzzer values on every call (volumes differ only where timer effects write them between
+calls). The eighth, Crikey wot a tune (TC 54), has a buzzer-only instrument with no volume sequence: its own
+replayer keeps the channel on the buzzer, 1.67's leaves it silent (a difference between the replayers, not the
+import). Two 2014/2019 tunes don't start in the tool's player (their init doesn't return), so weren't compared.
 
 ### 6.5 Binary replayer (MYM_REPL.BIN) [R `PLAY_BIN.S`, `MULTSNDH.S`]
 
