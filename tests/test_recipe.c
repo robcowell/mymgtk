@@ -49,18 +49,18 @@ static double period(void)
     }
     double mean = 0;
     for (int i = 0; i < 9600; i++) mean += m[i] / 9600;
-    static double ac[1200];
-    for (int lag = 0; lag < 1200; lag++) {
+    static double ac[3000];
+    for (int lag = 0; lag < 3000; lag++) {
         double acc = 0;
         for (int i = 0; i + lag < 9600; i++) acc += (m[i] - mean) * (m[i + lag] - mean);
         ac[lag] = acc / (9600 - lag);
     }
     /* past the first dip below zero, the highest peak; the first of near-equal ones is the fundamental */
     int lag = 1;
-    while (lag < 1200 && ac[lag] > 0) lag++;
+    while (lag < 3000 && ac[lag] > 0) lag++;
     int best = 0;
     double bv = 0;
-    for (; lag < 1199; lag++)
+    for (; lag < 2999; lag++)
         if (ac[lag] >= ac[lag - 1] && ac[lag] >= ac[lag + 1] && ac[lag] > bv * 1.1) { bv = ac[lag]; best = lag; }
     return best;
 }
@@ -192,25 +192,27 @@ int main(void)
         recipe_unpack(p, &z);
         CHECK(!memcmp(&a, &z, sizeof a), "tone recipe %d round-trips", k);
     }
-    /* an octave up halves the period: square, and the sync-buzzer (its envelope follows its timer) */
+    /* an octave up halves the period, and down doubles it: square, and the sync-buzzer (its envelope follows its timer) */
     {
         const int which[] = { 0, 8 };            /* Square Lead, Sync-Buzzer Bass */
         for (size_t w = 0; w < 2; w++) {
-            double per[2];
-            for (int o = 0; o < 2; o++) {
+            double per[4];
+            for (int o = 0; o < 4; o++) {
                 Recipe r = recipe_presets[which[w]].r;
                 r.vibdepth = 0;
-                r.octave = (int8_t)o;
+                r.octave = (int8_t)(o < 2 ? o : 1 - o);
                 recipe_build(s, 30, &r, 0, "oct");
                 player_load(s);
-                player_note(36, 30, 0);
+                player_note(48, 30, 0);
                 per[o] = period();
                 player_note(MYM_NOTE_OFF, 0, 0);
                 level(0.3);
             }
-            double ratio = per[0] / per[1];
-            CHECK(fabs(ratio - 2) < 0.1, "%s an octave up: period %.0f -> %.0f", recipe_presets[which[w]].name, per[0], per[1]);
-            if (getenv("RECIPE_LEVELS")) printf("  %s octave: %.0f -> %.0f\n", recipe_presets[which[w]].name, per[0], per[1]);
+            const double want[4] = { 1, 0.5, 2, 4 };
+            for (int o = 1; o < 4; o++)
+                CHECK(fabs(per[o] / per[0] - want[o]) < 0.05 * want[o], "%s octave %d: period %.0f -> %.0f",
+                      recipe_presets[which[w]].name, o < 2 ? o : 1 - o, per[0], per[o]);
+            if (getenv("RECIPE_LEVELS")) printf("  %s octave 0 +1 -1 -2: %.0f %.0f %.0f %.0f\n", recipe_presets[which[w]].name, per[0], per[1], per[2], per[3]);
         }
     }
 

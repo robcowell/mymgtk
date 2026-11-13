@@ -2,6 +2,7 @@
  * one builds it and plays it: try as many as you like); below, the selected instrument's designer (recipe.h),
  * and Under the Hood: what it is in maxYMiser's terms. An instrument made or changed in mymgtk can be played,
  * renamed, or replaced with a preset. */
+#include <math.h>
 #include <string.h>
 
 #include "recipe.h"
@@ -225,7 +226,7 @@ static void on_scale(GtkRange *r, gpointer data)
 {
     if (syncing) return;
     ScaleField *f = data;
-    int v = (int)(gtk_range_get_value(r) + 0.5);
+    int v = (int)lround(gtk_range_get_value(r));
     v = f->inverted ? f->max - v : v;
     if (*f->field == (uint8_t)v) return;
     *f->field = (uint8_t)v;
