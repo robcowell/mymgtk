@@ -30,13 +30,20 @@ importing the SNDHs of maxYMiser's first versions (2004-2006), which maxYMiser 1
   noise and arpeggios, the timer effects (SID, sync-buzzer, PWM), and STe DMA drums; and gwEm's own three
   examples. They're made in code by `tools/mkexamples.c` (`make examples`).
 
+- **ymonkey** (`docs/ymonkey.md`): a second program on the same engine, for people new to ST music, as SidMonkey
+  is beside GoatTracker. Songs are clips on voice lanes, notes go in a piano roll, and instruments come from a
+  library of presets (leads, basses, chords, drums, the SID and sync-buzzer timer effects) with a designer, so
+  there's no hex to learn first. It saves ordinary maxYMiser SNDHs, which open in mymgtk (its menu's "Open in
+  mymgtk") when you want more control.
+
 gwEm's replayer (public domain) is in `third_party/`; saved SNDH files carry it, assembled from that source.
 The YM2149 and STe sound emulation is ported from Hatari (GPL-2.0-or-later, `third_party/hatari/`); mymgtk is
 licensed GPL-3.0-or-later (`LICENSE`).
 
 Building needs GTK 4, libadwaita, SDL2, ALSA and a clone of Musashi
 (`git clone https://github.com/kstenerud/Musashi ~/code/Musashi`, or `make MUSASHI=<dir>`). `make install`
-installs it with its examples, desktop entry and icon; `tools/build-flatpak.sh --install` makes a Flatpak.
+installs both programs with the examples, desktop entries and icons; `tools/build-flatpak.sh [mymgtk|ymonkey]
+--install` makes a Flatpak.
 STudio (`~/code/STudio`) opens a demo's maxYMiser tune in mymgtk.
 
 maxYMiser is © gwEm (Gareth Morris); this is an independent editor for its files. Music made with maxYMiser's

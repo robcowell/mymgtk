@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="8" y="8" width="112" height="112" rx="20" fill="#20232b"/>
+  <rect x="8" y="8" width="112" height="112" rx="20" fill="none" stroke="#3b4150" stroke-width="2"/>
+  <!-- three voice lanes of clips -->
+  <rect x="20" y="24" width="40" height="18" rx="4" fill="#8cbffa"/>
+  <rect x="64" y="24" width="44" height="18" rx="4" fill="#c2a3f2"/>
+  <rect x="20" y="48" width="88" height="18" rx="4" fill="#8fdb9e"/>
+  <rect x="20" y="72" width="28" height="18" rx="4" fill="#fac773"/>
+  <rect x="52" y="72" width="56" height="18" rx="4" fill="#ed8f99"/>
+  <!-- a square wave under them -->
+  <path d="M16 108 V96 H32 V108 H48 V96 H64 V108 H80 V96 H96 V108 H112" fill="none" stroke="#7fd1ff"
+        stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

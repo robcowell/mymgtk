@@ -1,0 +1,39 @@
+# The ymonkey Flatpak: tools/build-flatpak.sh ymonkey builds it (flatpak-builder and the GNOME 51 SDK).
+# GTK 4, libadwaita, SDL2 and ALSA come with the runtime; Musashi (the 68000) is fetched at the commit used here.
+app-id: io.github.robcowell.ymonkey
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: ymonkey
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # sound out (SDL through PipeWire/PulseAudio)
+  - --socket=pulseaudio
+  # MIDI: the ALSA sequencer (/dev/snd/seq)
+  - --device=all
+  # songs, samples and instruments where you keep them; ~/.config/mymgtk shared with a normal install (and with mymgtk, which it can open songs in)
+  - --filesystem=home
+modules:
+  - name: ymonkey
+    buildsystem: simple
+    build-commands:
+      - make MUSASHI=musashi -j${FLATPAK_BUILDER_N_JOBS}
+      - make install MUSASHI=musashi PREFIX=/app
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - .flatpak-builder
+          - flatpak-build
+          - flatpak-repo
+          - mymgtk.flatpak
+          - ymonkey.flatpak
+      - type: git
+        url: https://github.com/kstenerud/Musashi
+        commit: 313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd
+        dest: musashi

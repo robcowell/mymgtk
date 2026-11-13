@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.robcowell.ymonkey</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>ymonkey</name>
+  <summary>Make Atari ST music without learning a tracker first</summary>
+  <description>
+    <p>
+      A beginner's composer for the Atari ST's YM2149 sound chip. Songs are clips on three voice lanes (and a lane
+      of STe sampled drums), notes go in a piano roll, and instruments come from a library of ST sounds with plain
+      controls, so there's no hex and no tables to learn first.
+    </p>
+    <ul>
+      <li>Presets for leads, basses, chords and drums, including the ST's timer effects (SID, sync-buzzer, PWM)</li>
+      <li>Play notes from the computer keyboard or a MIDI controller, with step entry</li>
+      <li>Learn the YM: the chip explained in eight short topics</li>
+      <li>Export WAV, SNDH, or maxYMiser's own song and voice files</li>
+    </ul>
+    <p>
+      Every song it saves is an ordinary maxYMiser SNDH, so it opens in maxYMiser on an ST and in mymgtk, the full
+      editor ymonkey shares its engine with. maxYMiser is by Gareth Morris (gwEm).
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.robcowell.ymonkey.desktop</launchable>
+  <developer id="io.github.robcowell">
+    <name>Rob Cowell</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1" date="2026-11-13"/>
+  </releases>
+</component>

@@ -32,6 +32,7 @@ modules:
           - flatpak-build
           - flatpak-repo
           - mymgtk.flatpak
+          - ymonkey.flatpak
       - type: git
         url: https://github.com/kstenerud/Musashi
         commit: 313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd

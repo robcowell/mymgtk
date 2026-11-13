@@ -26,10 +26,19 @@ formats are `docs/re/formats.md` (claims tagged [R] replayer source, [E] editor 
 - Musashi (the 68000) is used from its clone (`MUSASHI=`, default `~/code/Musashi`), configured by
   `src/engine/m68kconf_mym.h` and built into `build/musashi/`; not vendored.
 
+## ymonkey
+
+`ymonkey` (docs/ymonkey.md) is a second, beginner's front end on the same engine, like SidMonkey beside
+GoatTracker. Its engine side has no GTK and is tested: `arrange.[ch]` (the song list as lanes of clips),
+`roll.[ch]` (patterns as notes; unedited rows write back byte for byte), `recipe.[ch]` (instruments from presets
+and a designer, the recipe in the reserved record bytes 22-31/42-47 with a checksum: formats.md 3.1.1),
+`starter.[ch]` (new songs), `render.[ch]` (offline render, shared with mymgtk's Export WAV). Its UI is `ym*.c`
+(`ym.h`); it saves ordinary maxYMiser SNDHs and never changes the formats.
+
 ## Build and test
 
 ```sh
-make                         # ./mymgtk [file]   (MYMGTK_PANEL=<name> opens a panel)
+make                         # ./mymgtk [file]   (MYMGTK_PANEL=<name> opens a panel); ./ymonkey [file]
 tools/build-replay.sh        # reassemble data/replay/ from third_party/ (needs vasm)
 make test MYMGTK_ORIG=<unpacked MYM_V167 folder> MYMGTK_ICE=<files maxYMiser ICE-packed>
 tests/load_corpus <folder>   # how many SNDHs of a folder load (cc -Isrc tests/load_corpus.c src/model.o src/format.o)

@@ -141,3 +141,11 @@ for sound.
   they're what mkexamples makes and save back byte-identical. Found: a DMA note whose volume is above the song's
   DMA volume levels (state $38) is silent.
 - **M3 leftovers** (live edits, WAV export, playing from the cursor row): done in M4.
+- **ymonkey** (2026-11-13, Rob's plan `~/.claude/plans/harmonic-roaming-pike.md`): a beginner's front end on the
+  engine, after SidMonkey. Rob chose: the mymgtk repo, binary `ymonkey`; recipes in the instruments' reserved
+  bytes; plain ST with an optional STe drums lane. Y0: the reserved bytes are safe (`tests/test_reserved`,
+  formats.md 3.1.1; bytes 56-63 aren't used, as a .MYI drops them). Y1: `arrange`, `roll`, `render` (Export WAV
+  uses it). Y2: the window and arrangement. Y3: the piano roll, keyboard and MIDI, step entry. Y4: `recipe`, 22
+  presets, the designer, Under the Hood, shared-noise/buzzer warnings. Y5: welcome screen, Start with a Beat
+  (`starter.c`), Learn the YM, export. Y6: install, desktop entry, Flatpak (`io.github.robcowell.ymonkey`). The
+  user guide is `docs/ymonkey.md`. Still to do: load and save a ymonkey SNDH in the real maxYMiser (in Hatari).

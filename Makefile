@@ -81,7 +81,7 @@ $(CHIPS): %.o: %.c src/engine/ym2149.h src/engine/mfp.h src/engine/dmasound.h sr
 $(MUSASHI)/m68k_in.c:
 	@echo "Musashi isn't at $(MUSASHI): git clone https://github.com/kstenerud/Musashi $(MUSASHI) (or make MUSASHI=<dir>)"; false
 
-$(MBUILD)/m68kops.c $(MBUILD)/m68kops.h: $(MUSASHI)/m68k_in.c $(MUSASHI)/m68kmake.c
+$(MBUILD)/m68kops.c $(MBUILD)/m68kops.h &: $(MUSASHI)/m68k_in.c $(MUSASHI)/m68kmake.c
 	mkdir -p $(MBUILD)
 	$(CC) -O2 -o $(MBUILD)/m68kmake $(MUSASHI)/m68kmake.c
 	$(MBUILD)/m68kmake $(MBUILD) $(MUSASHI)/m68k_in.c
@@ -159,15 +159,19 @@ tests/test_examples: tests/test_examples.c $(ENGINE) src/replay_data.o
 
 .PHONY: examples
 
-# install (PREFIX, DESTDIR): the program, its examples (found in $XDG_DATA_DIRS/mymgtk/examples), the desktop entry,
-# icon and AppStream metainfo
+# install (PREFIX, DESTDIR): the programs (mymgtk and ymonkey), the examples (found in $XDG_DATA_DIRS/mymgtk/examples), the desktop entries,
+# icons and AppStream metainfo
 PREFIX ?= /usr/local
 install: mymgtk ymonkey
 	install -Dm755 mymgtk $(DESTDIR)$(PREFIX)/bin/mymgtk
+	install -Dm755 ymonkey $(DESTDIR)$(PREFIX)/bin/ymonkey
 	install -d $(DESTDIR)$(PREFIX)/share/mymgtk/examples
 	install -m644 examples/*.SND examples/README.md $(DESTDIR)$(PREFIX)/share/mymgtk/examples/
 	install -Dm644 packaging/io.github.robcowell.mymgtk.desktop $(DESTDIR)$(PREFIX)/share/applications/io.github.robcowell.mymgtk.desktop
 	install -Dm644 packaging/io.github.robcowell.mymgtk.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/io.github.robcowell.mymgtk.svg
 	install -Dm644 packaging/io.github.robcowell.mymgtk.metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/io.github.robcowell.mymgtk.metainfo.xml
+	install -Dm644 packaging/io.github.robcowell.ymonkey.desktop $(DESTDIR)$(PREFIX)/share/applications/io.github.robcowell.ymonkey.desktop
+	install -Dm644 packaging/io.github.robcowell.ymonkey.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/io.github.robcowell.ymonkey.svg
+	install -Dm644 packaging/io.github.robcowell.ymonkey.metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/io.github.robcowell.ymonkey.metainfo.xml
 
 .PHONY: install

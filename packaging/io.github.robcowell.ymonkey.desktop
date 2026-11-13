@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ymonkey
+GenericName=Chiptune Composer
+Comment=Make Atari ST music without learning a tracker first
+Exec=ymonkey %f
+Icon=io.github.robcowell.ymonkey
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=chiptune;atari;ym2149;sndh;maxymiser;piano roll;beginner;
+MimeType=audio/x-sndh;
+StartupNotify=true
