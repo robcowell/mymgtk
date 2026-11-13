@@ -80,7 +80,7 @@ for sound.
 
 ## Open questions
 
-- The final name (not "maxYMiser": the app isn't gwEm's).
+- The name: mymgtk for now (Rob, 2026-11-13); not "maxYMiser" (the app isn't gwEm's).
 - The editor itself (not the replayer) may not be modified or redistributed: only notes about it are in the
   repo; its help text may be quoted (Rob, 2026-11-13).
 
@@ -130,7 +130,7 @@ for sound.
 - **M6** (polish), 2026-11-13: `docs/guide.md`; `make install` (program, examples in share/mymgtk, desktop entry,
   icon, metainfo); the Flatpak (`packaging/flatpak`, `tools/build-flatpak.sh`: GNOME 51, Musashi pinned, sound
   and the ALSA sequencer; checked running); STudio's music settings open a maxYMiser SNDH in mymgtk.
-  Open: the final name.
+  The name stays mymgtk for now (Rob, 2026-11-13).
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against
