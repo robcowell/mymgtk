@@ -24,6 +24,12 @@ static uint8_t *slurp(const char *p, size_t *n)
 
 static float buf[2 * 48000];
 
+/* MIDI out, captured */
+static uint8_t mout[65536];
+static int nout;
+static void capture(const uint8_t *m, int n) { if (nout + n <= (int)sizeof mout) { memcpy(mout + nout, m, (size_t)n); nout += n; } }
+static int count(uint8_t b) { int k = 0; for (int i = 0; i < nout; i++) k += mout[i] == b; return k; }
+
 /* the level (about its mean) over seconds of output */
 static double level(double seconds)
 {
@@ -178,6 +184,66 @@ int main(void)
         mym_set_sample_len(x, 0, mym_sample_len(x, 0) + 1);
         CHECK(!player_update(x), "a sample's length can't change live");
         mym_set_sample_len(x, 0, mym_sample_len(x, 0) - 1);
+        mym_free(x);
+    }
+    /* MIDI out: start, a clock of 6 a row (speed 6 at 50 Hz: 50 a second), stop */
+    {
+        MymSong *x = mym_new();
+        snprintf(p, sizeof p, "%sEXAMPLE1.MYV", dir); d = slurp(p, &n); mym_load_myv(x, d, n);
+        snprintf(p, sizeof p, "%sEXAMPLE1.MYS", dir); d = slurp(p, &n); mym_load_mys(x, d, n);
+        x->state[ST_SPEED] = 6;
+        player_set_midi_out(capture);
+        nout = 0;
+        CHECK(!player_play(x, 0, false), "plays");
+        level(1);
+        CHECK(nout && mout[0] == 0xFA, "FA first");
+        nout = 0;
+        level(2);
+        int c = count(0xF8);
+        CHECK(c >= 98 && c <= 102, "%d clocks in 2 s at 6 per row, 50 rows... (100 expected)", c);
+        x->state[ST_SPEED] = 4;                   /* 6/4: 1, 2, 1, 2 ... */
+        player_sync(x);
+        nout = 0;
+        level(2);
+        c = count(0xF8);
+        CHECK(c >= 148 && c <= 152, "speed 4: %d clocks in 2 s (150)", c);
+        nout = 0;
+        player_stop();
+        CHECK(nout >= 1 && mout[0] == 0xFC, "FC on stop");
+        level(1);
+        CHECK(!count(0xF8), "no clock while stopped");
+        /* DMA "mid": the STe channels' notes out, legato without a sample */
+        mym_clear_song(x);
+        x->state[ST_DMAMODE] = 4;
+        x->state[0x2B] = 5;                       /* DMA 1 on MIDI channel 6 */
+        x->state[ST_SPEED] = 6;
+        uint8_t *r = mym_row(x, 9, 0);
+        r[DROW_NOTE1] = 60; r[DROW_SAMPLE1] = 1;
+        mym_row(x, 9, 8)[DROW_NOTE1] = 64;            /* no sample: the sample stays set: off then on */
+        mym_row(x, 9, 16)[DROW_NOTE1] = MYM_NOTE_OFF;
+        mym_row(x, 9, 24)[DROW_NOTE1] = 67;           /* after a note off: legato (on, then off) */
+        mym_row(x, 9, 32)[DROW_NOTE1] = 69;
+        memset(x->songlist[0], 0xFF, 4);
+        x->songlist[0][3] = 9;
+        memcpy(x->state + ST_CURPATT, x->songlist[0], 4);
+        nout = 0;
+        CHECK(!player_play(x, 0, true), "plays the DMA track");
+        level(5);
+        player_stop();
+        /* the channel-6 messages in order */
+        char seen[512] = "";
+        for (int i = 0; i + 2 < nout; i++)
+            if (mout[i] == 0x95) {
+                char t[16];
+                snprintf(t, sizeof t, "%d/%d ", mout[i + 1], mout[i + 2]);
+                if (strlen(seen) + strlen(t) < sizeof seen) strcat(seen, t);
+                i += 2;
+            }
+        /* (with a sample, off then on; after the note-off row (note 1) legato: on, then off) */
+        static const char *want = "0/0 60/127 60/0 64/127 64/0 67/127 1/0 69/127 67/0 ";
+        CHECK(!strncmp(seen, want, strlen(want)),
+              "note out: %s", seen);
+        player_set_midi_out(NULL);
         mym_free(x);
     }
     CHECK(!player_error()[0], "no crash: %s", player_error());

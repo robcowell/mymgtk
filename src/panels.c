@@ -323,7 +323,7 @@ static GtkWidget *normal_panel(void)
 
 /* ---------------------------------------------------------------- Config */
 static GtkWidget *cfg_scroll, *cfg_timer[3], *cfg_dma, *cfg_dmavol, *cfg_year, *cfg_ctrl, *cfg_lat;
-static GtkWidget *cfg_midiinst[5], *cfg_midichan[5];
+static GtkWidget *cfg_midiinst[5], *cfg_midichan[5], *cfg_clock;
 static const int MIDI_INST[5] = {0x20, 0x21, 0x22, 0x23, 0x32}, MIDI_CHAN[5] = {0x28, 0x29, 0x2A, 0x2B, 0x33};
 
 static void cfg_check(GtkCheckButton *c, gpointer d)
@@ -345,8 +345,16 @@ static void cfg_check(GtkCheckButton *c, gpointer d)
 
 static void cfg_field(GtkWidget *w, int v, gpointer d)
 {
-    (void)w;
     if (filling) return;
+    int at = GPOINTER_TO_INT(d);
+    if (at == 0x20 || at == 0x21 || at == 0x22 || at == 0x23 || at == 0x32) {
+        /* a track's MIDI instrument: 00 "--" (off), 01-20, DD (drum kit); Up/Down go ... 20 DD 00 01 ... */
+        if (v == 0x21) v = 0xDD;
+        else if (v == 0xDC) v = 0x20;
+        else if (v == 0xDE) v = 0x00;
+        else if (v > 0x20 && v != 0xDD) v = 0x20;
+        hexfield_set(w, v);
+    }
     ed_checkpoint(E);
     E->song->state[GPOINTER_TO_INT(d)] = (uint8_t)v;
     ed_changed(E);
@@ -368,6 +376,17 @@ static void cfg_year_changed(GtkEditable *ed, gpointer d)
     if (filling) return;
     g_strlcpy(E->year, gtk_editable_get_text(ed), sizeof E->year);
     g_strlcpy(E->song->year, E->year, sizeof E->song->year);
+}
+
+/* the clock: internal, MIDI (clocks, start/stop/continue and song position received), Sync24 (state +1F b0, b1) */
+static void cfg_clock_changed(GtkDropDown *dd, GParamSpec *ps, gpointer d)
+{
+    (void)ps; (void)d;
+    if (filling) return;
+    static const uint8_t BITS[3] = {0, 1, 3};
+    ed_checkpoint(E);
+    E->song->state[0x1F] = (uint8_t)((E->song->state[0x1F] & ~3) | BITS[gtk_drop_down_get_selected(dd) % 3]);
+    ed_changed(E);
 }
 
 static GtkWidget *cfg_reload;
@@ -428,7 +447,8 @@ static GtkWidget *config_panel(void)
     for (int i = 0; i < 5; i++) {
         cfg_midiinst[i] = hexfield_new(2, 0, 255, cfg_field, GINT_TO_POINTER(MIDI_INST[i]));
         cfg_midichan[i] = hexfield_new(1, 0, 15, cfg_field, GINT_TO_POINTER(MIDI_CHAN[i]));
-        gtk_widget_set_tooltip_text(cfg_midiinst[i], i < 3 ? "YM track's MIDI instrument" : "DMA channel's MIDI sample");
+        gtk_widget_set_tooltip_text(cfg_midiinst[i], i < 3 ? "The instrument MIDI notes on this channel play: 01-20, DD a drum kit (each key an instrument), 00 off"
+                                                           : "The sample MIDI notes on this channel play: 01-08, DD a drum kit, 00 off");
         gtk_widget_set_tooltip_text(cfg_midichan[i], "MIDI channel (0-F: 1-16)");
         gtk_grid_attach(GTK_GRID(midi), cfg_midiinst[i], i + 1, 0, 1, 1);
         gtk_grid_attach(GTK_GRID(midi), cfg_midichan[i], i + 1, 1, 1, 1);
@@ -442,6 +462,11 @@ static GtkWidget *config_panel(void)
     cfg_lat = hexfield_new(2, 0, 255, cfg_field, GINT_TO_POINTER(0x39));
     gtk_box_append(GTK_BOX(lb), cfg_lat);
     gtk_grid_attach(GTK_GRID(midi), lb, 6, 1, 1, 1);
+    const char *clocks[] = {"Internal", "MIDI clock", "Sync24", NULL};
+    cfg_clock = gtk_drop_down_new_from_strings(clocks);
+    gtk_widget_set_tooltip_text(cfg_clock, "What drives playback: the song's own rate, or a MIDI clock (one tick a clock; start, stop, continue, song position)");
+    g_signal_connect(cfg_clock, "notify::selected", G_CALLBACK(cfg_clock_changed), NULL);
+    gtk_grid_attach(GTK_GRID(midi), cfg_clock, 7, 0, 1, 2);
     gtk_grid_attach(GTK_GRID(g), panel_frame("MIDI", midi), 0, 2, 3, 1);
 
     GtkWidget *yb = hbox(6);
@@ -1125,6 +1150,7 @@ void ed_refresh_panels(Editor *e)
     }
     gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_ctrl), (s->state[0x1F] & 4) != 0);
     hexfield_set(cfg_lat, s->state[0x39]);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(cfg_clock), !(s->state[0x1F] & 1) ? 0 : (s->state[0x1F] & 2) ? 2 : 1);
     gtk_editable_set_text(GTK_EDITABLE(cfg_year), e->year);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(cfg_reload), e->cnf.reload != 0);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(paste[MIN(s->state[ST_PASTEMODE], 2)]), TRUE);

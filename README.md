@@ -20,6 +20,9 @@ saving maxYMiser's SNDH, .MYS, .MYV and .MYI files exactly as maxYMiser does (IC
   the Control panel keys. Zap/Pack's squish; the sequence generator and Morph; the sequence editor's keys; the
   sample editor (amplify, tune by octave/semitone/eighth, YMise, Start), with samples kept as maxYMiser keeps
   them. Edits reach the replayer while it plays. Export WAV renders the song once through.
+- **MIDI** (M5, `docs/midi.md`): as maxYMiser through ALSA: notes in (per-track channels, drum kits,
+  recording), program change, controllers, MIDI clock in and out, start/stop/continue, song position, MMC, and the
+  DMA track's notes out. The MIDI menu connects the ports.
 - **Example songs** (`examples/README.md`, the Examples menu): three tunes written for mymgtk showing square,
   noise and arpeggios, the timer effects (SID, sync-buzzer, PWM), and STe DMA drums; and gwEm's own three
   examples. They're made in code by `tools/mkexamples.c` (`make examples`).

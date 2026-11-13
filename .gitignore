@@ -19,3 +19,4 @@ tools/mkexamples
 tests/test_examples
 tests/test_edit
 tests/test_midi
+tests/midisend

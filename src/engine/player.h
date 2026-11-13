@@ -36,4 +36,14 @@ const char *player_error(void);
  * SNDH's TIME when Time is ticked, as maxYMiser does */
 double player_clock(void);
 
+/* MIDI (docs/re/midi.md): bytes out (the clock while playing, start/stop, the DMA "mid" mode's notes) go to out,
+ * called from the audio thread with the player locked */
+void player_set_midi_out(void (*out)(const uint8_t *, int));
+bool player_clock_in(void);
+void player_resume_next(void);                    /* the next play sends MIDI continue (FB), not start */                       /* a clock received: one replayer call, if playing */
+/* the replayer's channel buffers (t 0-2 YM A-C, 3 the DMA track): transposes, volumes, the note playing */
+int player_channel_byte(int t, int off);
+void player_set_channel_byte(int t, int off, uint8_t v);
+void player_microwire(uint16_t cmd);              /* an LMC1992 command (STe volume, pan, bass, treble) */
+
 #endif

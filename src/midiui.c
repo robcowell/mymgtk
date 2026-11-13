@@ -4,6 +4,7 @@
 #include <glib-unix.h>
 #include <string.h>
 
+#include "engine/player.h"
 #include "midi.h"
 #include "ui.h"
 #include "widgets.h"
@@ -132,6 +133,7 @@ void midi_start(Editor *e)
             if (listed(list, ports[i].name)) midi_connect(ports[i].client, ports[i].port, dir == 0, true);
         g_free(list);
     }
+    player_set_midi_out(midi_send);            /* the clock, start/stop and the DMA "mid" notes */
     struct pollfd fds[8];
     int n = midi_poll_fds(fds, 8);
     for (int i = 0; i < n; i++)

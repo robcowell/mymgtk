@@ -120,6 +120,13 @@ for sound.
   step, Alt+Down/Up mark positions and Alt+F3/F4/F5 cut (to $FF), copy and paste them (up to the song's end)),
   Ctrl+L/P/U/V to their fields, Ctrl + keypad / * for the ST's ( ) banks, and Export WAV (header bar: once
   through to the loop, from the emulated ST).
+- **M5** (MIDI), 2026-11-13: spec from the disassembly in `docs/re/midi.md`; `src/midi.c` (ALSA sequencer, raw
+  bytes), `midiui.c` (the MIDI menu), `mididev.c` (input as maxYMiser), and in the engine tick hooks around each
+  replayer call (`st_set_tick_hooks`: found in the instruction hook, no cycles added), the clock out, an external
+  clock's ticks, microwire commands, and the DMA "mid" notes. The binary replayer doesn't parse the DMA track in
+  mode 4 (only the editor's build does), so player.c parses it there as parsetrackste does. Checked: unit tests
+  (clock rates, legato rules), and the app driven over ALSA (notes recorded, 96 clocks = 16 rows).
+  Deviation: Sync24 can't be done. Kept from maxYMiser: "--" tracks still take their turn in the round robin.
 - **Examples** (2026-11-13): `examples/` (the Examples menu): three original songs (CC0) built by
   `tools/mkexamples.c` (First Steps: square/noise/arpeggios; Timer Effects: SID, sync-buzzer, PWM, buzzer;
   STe Drums: synthesised samples on two DMA channels, LMC treble) and gwEm's EXAMPLE1-3 as SNDH. Checked against

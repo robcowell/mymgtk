@@ -31,7 +31,12 @@ void st_set_rate(int hz);              /* the replayer is called at this rate (t
 void st_ticking(bool on);              /* call the replayer from timer C */
 /* run the machine until frames stereo frames are ready, into out (L, R interleaved) */
 void st_render(float *out, int frames);
-void st_mute(int channel, bool muted); /* 0-2 the YM channels, 3 the DMA */
+void st_mute(int channel, bool muted);
+/* MIDI: functions called just before and just after each replayer call from timer C (clock out, note out) */
+void st_set_tick_hooks(void (*pre)(void *), void (*post)(void *), void *ud);
+void st_external_clock(bool on);       /* playing: the replayer runs on clocks received, not timer C */
+void st_clock_tick(int n);             /* n clocks received: n replayer calls, one after another */
+void st_microwire(uint16_t cmd);       /* an LMC1992 command onto the microwire (queued while it's busy) */ /* 0-2 the YM channels, 3 the DMA */
 void st_trace(FILE *f);              /* log each YM register write: "cycle reg value pc" */
 uint8_t *st_ram(void);
 uint32_t st_song_addr(void);           /* where the .MYS is (its 64-byte state at +8) */

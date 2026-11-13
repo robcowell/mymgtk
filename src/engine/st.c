@@ -39,6 +39,13 @@ static struct {
     int npend;
     char crash[128];
     FILE *trace;
+    /* MIDI (docs/re/midi.md): hooks around each replayer call from timer C, an external clock's ticks */
+    void (*pre)(void *), (*post)(void *);
+    void *hook_ud;
+    bool external;                 /* while the replayer plays, timer C doesn't call it: clocks do */
+    int ticks_wanted;              /* clocks received, ticks still to run */
+    uint16_t mw_queue[16];         /* microwire commands waiting for the wire */
+    int mw_n;
 } M;
 
 static uint64_t now(void) { return M.slice_base + (uint64_t)m68k_cycles_run(); }
@@ -148,7 +155,8 @@ static int round4(int used) { return (4 - (used & 3)) & 3; }
 
 void st_instr_hook(unsigned int pc)
 {
-    (void)pc;
+    if (pc == A_TIMERC + 8 && M.pre) M.pre(M.hook_ud);           /* the jsr to the replayer */
+    else if (pc == A_TIMERC + 14 && M.post) M.post(M.hook_ud);   /* back from it */
     int used = M.hook_rem - m68ki_remaining_cycles;
     m68ki_remaining_cycles -= round4(used);
     M.hook_rem = m68ki_remaining_cycles;
@@ -304,13 +312,29 @@ static void slice(void)
     mfp_advance(&M.mfp, M.cycle);
     while (M.cycle >= M.next_tc) {
         M.next_tc = ++M.n_tc * TC_PERIOD_NUM / MFP_CLOCK;
-        if (M.ticking && !M.in_call) {                 /* maxYMiser's rate from the 200 Hz tick (PLAY_TC.S) */
+        bool clocked = M.external && M.ram[M.song + 8 + 0x19];      /* (playing on an external clock) */
+        if (M.ticking && !M.in_call && !clocked) {     /* maxYMiser's rate from the 200 Hz tick (PLAY_TC.S) */
             M.tc_count -= M.tc_rate;
             if (M.tc_count <= 0) {
                 M.tc_count += 200;
                 mfp_request(&M.mfp, 5);
             }
         }
+    }
+    /* a clock received: the next tick, once the last one is done */
+    if (M.ticks_wanted > 0 && M.ticking && !M.in_call && !((M.mfp.iprb | M.mfp.isrb) & 0x20)) {
+        M.ticks_wanted--;
+        mfp_request(&M.mfp, 5);
+    }
+    /* the next microwire command, once the wire is free */
+    dma_advance(&M.dma, M.cycle);
+    if (M.mw_n && !M.dma.mw_busy) {
+        uint16_t c = M.mw_queue[0];
+        memmove(M.mw_queue, M.mw_queue + 1, (size_t)--M.mw_n * sizeof M.mw_queue[0]);
+        dma_write(&M.dma, 0xFF8924, 0x07, M.cycle);
+        dma_write(&M.dma, 0xFF8925, 0xFF, M.cycle);
+        dma_write(&M.dma, 0xFF8922, (uint8_t)(c >> 8), M.cycle);
+        dma_write(&M.dma, 0xFF8923, (uint8_t)c, M.cycle);
     }
     update_irq();
 }
@@ -337,6 +361,21 @@ bool st_call(int entry, uint32_t d0, uint32_t d1, uint32_t d2)
     }
     M.in_call = false;
     return !M.crash[0];
+}
+
+void st_set_tick_hooks(void (*pre)(void *), void (*post)(void *), void *ud)
+{
+    M.pre = pre;
+    M.post = post;
+    M.hook_ud = ud;
+}
+
+void st_external_clock(bool on) { M.external = on; if (!on) M.ticks_wanted = 0; }
+void st_clock_tick(int n) { M.ticks_wanted += n; }
+
+void st_microwire(uint16_t cmd)
+{
+    if (M.mw_n < (int)(sizeof M.mw_queue / sizeof M.mw_queue[0])) M.mw_queue[M.mw_n++] = cmd;
 }
 
 void st_set_rate(int hz) { M.tc_rate = hz < 1 ? 1 : hz > 200 ? 200 : hz; }

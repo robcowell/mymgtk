@@ -4,11 +4,13 @@
 #include "midi.h"
 
 #include <alsa/asoundlib.h>
+#include <pthread.h>
 #include <string.h>
 
 static snd_seq_t *seq;
 static int in_port = -1, out_port = -1;
 static snd_midi_event_t *enc, *dec;
+static pthread_mutex_t out_lock = PTHREAD_MUTEX_INITIALIZER;   /* (the audio thread sends too) */
 
 bool midi_open(const char **err)
 {
@@ -79,6 +81,7 @@ void midi_send(const uint8_t *bytes, int n)
     if (!seq || n <= 0)
         return;
     snd_seq_event_t ev;
+    pthread_mutex_lock(&out_lock);
     snd_midi_event_reset_encode(enc);
     for (int i = 0; i < n; i++) {
         snd_seq_ev_clear(&ev);
@@ -89,6 +92,7 @@ void midi_send(const uint8_t *bytes, int n)
             snd_seq_event_output_direct(seq, &ev);
         }
     }
+    pthread_mutex_unlock(&out_lock);
 }
 
 /* ---------------------------------------------------------------- the other ports, for connecting */
