@@ -52,7 +52,8 @@ It started from maxYMiser's screen and has been modernised where that helps:
   channel and field the cursor is in are lit. Click a channel's name to mute it (its header turns red) and again
   to hear it; right-click it to solo it (the other channels muted), and again to hear them all; the DMA track's mutes both its channels (Shift+R and Shift+T mute them one at a time). Under the channels, a line says what the field under the cursor
   holds, in words. Right-click a cell (a channel's note, instrument, volume and effects on one row; on the DMA track one
-  channel's note, sample and volume) to copy, paste or clear it. Double-click an instrument number in a pattern to pick that instrument (a DMA sample
+  channel's note, sample and volume) to copy, paste or clear it; inside the marked block (Alt+Down) the menu
+  cuts, copies, pastes or clears the block instead, and anywhere "Paste block here" pastes the block copied. Double-click an instrument number in a pattern to pick that instrument (a DMA sample
   number: that DIGIDRUMS sample). **Ctrl+= / Ctrl+- / Ctrl+0** (or Ctrl+scroll) make their text bigger, smaller or as it was.
 
 ## Getting started

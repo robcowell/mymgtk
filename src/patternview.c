@@ -937,10 +937,11 @@ static void on_release(GtkEventControllerKey *ctl, guint kv, guint code, GdkModi
 }
 
 /* right-click a cell (a channel's row: note, instrument, volume, effects; on the DMA track one channel's note,
- * sample, volume): copy, paste or clear it, every column of it */
+ * sample, volume): copy, paste or clear it, every column of it. Inside the marked block: cut, copy, paste or
+ * clear the block (as Alt+F3/F4/F5, by Adv. Edit's columns and paste mode). */
 static uint8_t cellbuf[1][MYM_ROWBYTES];
 static int cell_kind = -1;                      /* what's copied: 0 a YM cell, 1 a DMA one; -1 nothing */
-static GtkWidget *cell_pop, *cell_btn[3];
+static GtkWidget *cell_pop, *cell_box;
 
 static void cell_do(GtkButton *b, gpointer d)
 {
@@ -950,19 +951,40 @@ static void cell_do(GtkButton *b, gpointer d)
     gtk_popover_popdown(GTK_POPOVER(cell_pop));
     MymSong *s = e->song;
     const uint8_t *pats = s->state + ST_CURPATT;
-    if (what == 0) {
+    if (what >= 10) {                           /* the block: 10 cut, 11 copy, 12 paste, 13 clear */
+        if (what < 13) clipboard(e, 2, what - 7);
+        else {
+            ed_checkpoint(e);
+            for (int t = 0; t < 5; t++)
+                if (e->blk_mask & (1 << t))
+                    mym_clip_clear(s, pats, t, e->blk_first, e->blk_last - e->blk_first + 1, s->state[ST_COLMASK]);
+            ed_changed(e);
+            ed_status(e, "The block cleared (Undo brings it back)");
+        }
+    } else if (what == 0) {
         mym_clip_read(s, pats, t5, e->row, 1, cellbuf);
         cell_kind = t5 >= 3;
         ed_status(e, "Cell copied");
         return;
+    } else {
+        ed_checkpoint(e);
+        if (what == 1) mym_clip_paste(s, pats, t5, e->row, 1, (const uint8_t (*)[MYM_ROWBYTES])cellbuf, 0xFF, 0);
+        else mym_clip_clear(s, pats, t5, e->row, 1, 0xFF);
+        ed_changed(e);
+        ed_status(e, what == 1 ? "Cell pasted (Undo takes it back)" : "Cell cleared (Undo brings it back)");
     }
-    ed_checkpoint(e);
-    if (what == 1) mym_clip_paste(s, pats, t5, e->row, 1, (const uint8_t (*)[MYM_ROWBYTES])cellbuf, 0xFF, 0);
-    else mym_clip_clear(s, pats, t5, e->row, 1, 0xFF);
-    ed_changed(e);
     describe_cursor(e);
     gtk_widget_queue_draw(e->pattern);
-    ed_status(e, what == 1 ? "Cell pasted (Undo takes it back)" : "Cell cleared (Undo brings it back)");
+}
+
+static void cell_item(const char *label, int what, bool on, const char *tip)
+{
+    GtkWidget *b = gtk_button_new_with_label(label);
+    gtk_widget_add_css_class(b, "flat");
+    gtk_widget_set_sensitive(b, on);
+    if (tip) gtk_widget_set_tooltip_text(b, tip);
+    g_signal_connect(b, "clicked", G_CALLBACK(cell_do), GINT_TO_POINTER(what));
+    gtk_box_append(GTK_BOX(cell_box), b);
 }
 
 static void cell_menu(Editor *e, double x, double y)
@@ -970,25 +992,31 @@ static void cell_menu(Editor *e, double x, double y)
     if (!cell_pop) {
         cell_pop = gtk_popover_new();
         gtk_popover_set_has_arrow(GTK_POPOVER(cell_pop), FALSE);
-        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        static const char *L[3] = {"Copy cell", "Paste cell", "Clear cell"};
-        for (int i = 0; i < 3; i++) {
-            cell_btn[i] = gtk_button_new_with_label(L[i]);
-            gtk_widget_add_css_class(cell_btn[i], "flat");
-            g_signal_connect(cell_btn[i], "clicked", G_CALLBACK(cell_do), GINT_TO_POINTER(i));
-            gtk_box_append(GTK_BOX(box), cell_btn[i]);
-        }
-        gtk_popover_set_child(GTK_POPOVER(cell_pop), box);
+        cell_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_popover_set_child(GTK_POPOVER(cell_pop), cell_box);
         gtk_widget_set_parent(cell_pop, e->pattern);
         g_object_set_data(G_OBJECT(cell_pop), "editor", e);
     }
+    GtkWidget *c;
+    while ((c = gtk_widget_get_first_child(cell_box))) gtk_box_remove(GTK_BOX(cell_box), c);
     bool real = cursor_row(e) != NULL, dma = track5(e) >= 3;
-    gtk_widget_set_sensitive(cell_btn[0], real);
-    gtk_widget_set_sensitive(cell_btn[1], real && cell_kind == dma);
-    gtk_widget_set_sensitive(cell_btn[2], real);
-    gtk_widget_set_tooltip_text(cell_btn[1], cell_kind >= 0 && cell_kind != dma
-                                ? (dma ? "The cell copied is a YM one" : "The cell copied is a DMA one") : NULL);
-    if (!real) ed_status(e, "A preset pattern: choose a pattern number above the channel to edit one");
+    bool in_block = e->blk_mask && (e->blk_mask & (1 << track5(e))) && e->row >= e->blk_first && e->row <= e->blk_last;
+    if (in_block) {
+        cell_item("Cut block", 10, true, "Copy it, then clear Adv. Edit's columns in it (Alt+F3)");
+        cell_item("Copy block", 11, true, "Alt+F4");
+        cell_item("Paste block here", 12, block_tracks > 0, "From this cell (Alt+F5)");
+        cell_item("Clear block", 13, true, "Clear Adv. Edit's columns in it");
+    } else {
+        cell_item("Copy cell", 0, real, NULL);
+        cell_item("Paste cell", 1, real && cell_kind == dma, cell_kind >= 0 && cell_kind != dma
+                  ? (dma ? "The cell copied is a YM one" : "The cell copied is a DMA one") : NULL);
+        cell_item("Clear cell", 2, real, NULL);
+        if (block_tracks > 0) {
+            gtk_box_append(GTK_BOX(cell_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+            cell_item("Paste block here", 12, true, "The block copied, from this cell (Alt+F5)");
+        }
+        if (!real) ed_status(e, "A preset pattern: choose a pattern number above the channel to edit one");
+    }
     gtk_popover_set_pointing_to(GTK_POPOVER(cell_pop), &(GdkRectangle){(int)x, (int)y, 1, 1});
     gtk_popover_popup(GTK_POPOVER(cell_pop));
 }
