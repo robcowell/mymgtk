@@ -454,6 +454,7 @@ static const char *CSS =
     "windowcontrols button { background-image: none; border: none; box-shadow: none; }"
     ".hexfield { min-height: 0; padding: 0 3px; min-width: 0; background-color: #0c1220; color: #ffc562;"
     "  border: 1px solid #2b3a5c; border-radius: 3px; font-family: monospace; }"
+    ".hexfield.hex-current { background-color: #3d6fb8; color: #ffffff; font-weight: bold; border-color: #8ab6ff; }"
     ".hexfield:focus-within { border-color: #8ab6ff; box-shadow: 0 0 0 1px #3d6fb8; }"
     "entry { background-color: #0c1220; border: 1px solid #2b3a5c; }"
     "checkbutton check { background-color: #0c1220; border: 1px solid #3a4d76; }"

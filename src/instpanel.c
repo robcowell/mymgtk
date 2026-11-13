@@ -700,6 +700,7 @@ GtkWidget *inst_column_new(Editor *e)
     gtk_grid_set_column_spacing(GTK_GRID(dd), 4);
     gtk_grid_set_row_spacing(GTK_GRID(dd), 4);
     drumnum = hexfield_new(1, 1, 8, drum_changed, NULL);
+    gtk_widget_add_css_class(drumnum, "hex-current");     /* (the current sample: lit, as the current instrument) */
     gtk_widget_set_tooltip_text(drumnum, "Sample slot 1-8");
     gtk_grid_attach(GTK_GRID(dd), drumnum, 0, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(dd), small_label("Len"), 1, 0, 1, 1);
