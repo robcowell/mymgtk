@@ -96,7 +96,7 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
+test: mymgtk tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
 	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
 	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
 	tests/test_examples examples
