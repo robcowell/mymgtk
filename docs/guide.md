@@ -35,7 +35,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
   current bank); click a name (or its number) to pick it, double-click it to rename it. Under it the instrument editor (the de-tune matrix: which of
   square, buzzer and timer each modulation acts on), its eight sequence numbers (dimmed when none; hover for a
   look at the sequence, click to show it in the SEQUENCE EDITOR, double-click to edit it there, N for the first unused), its parameters,
-  DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed) and the SEQUENCE
+  DIGIDRUMS (a button for each of the 8 samples: the current one lit, empty ones dimmed; double-click one to load a sample into it) and the SEQUENCE
   EDITOR.
 - **Bottom: the channels.** YM A, B and C, and the STe DMA track when it's on. A YM row is
   `note instrument volume effect effect`; a DMA row is two channels of `note sample volume`. The line under

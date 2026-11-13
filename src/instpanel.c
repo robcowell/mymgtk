@@ -523,6 +523,16 @@ static void drum_load(GtkButton *b, gpointer d)
     g_object_unref(fd);
 }
 
+/* a double-click on a slot's button: load a sample into it */
+static void drum_pressed(GtkGestureClick *g, int n, double x, double y, gpointer d)
+{
+    (void)g; (void)x; (void)y;
+    if (n != 2) return;
+    drum = GPOINTER_TO_INT(d);
+    inst_panel_refresh(E);
+    drum_load(NULL, NULL);
+}
+
 /* Sav: the sample's bytes from its Start, nothing else (ICE-packed if Disk Op.'s ICE is ticked) */
 static void drum_saved(GObject *src, GAsyncResult *res, gpointer d)
 {
@@ -653,9 +663,9 @@ void inst_panel_refresh(Editor *e)
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(drumbtn[i]), i == drum - 1);
         if (n) gtk_widget_remove_css_class(drumbtn[i], "sample-empty");
         else gtk_widget_add_css_class(drumbtn[i], "sample-empty");
-        char tip[64];
-        if (n) g_snprintf(tip, sizeof tip, "Sample %d: %u bytes", i + 1, n);
-        else g_snprintf(tip, sizeof tip, "Sample %d: empty", i + 1);
+        char tip[96];
+        if (n) g_snprintf(tip, sizeof tip, "Sample %d: %u bytes\nDouble-click to load another", i + 1, n);
+        else g_snprintf(tip, sizeof tip, "Sample %d: empty\nDouble-click to load one", i + 1);
         gtk_widget_set_tooltip_text(drumbtn[i], tip);
     }
     hexfield_set(drumlen, s->digiparams[drum - 1][0] << 8 | s->digiparams[drum - 1][1]);
@@ -777,6 +787,10 @@ GtkWidget *inst_column_new(Editor *e)
         drumbtn[i] = gtk_toggle_button_new_with_label(t);
         if (i) gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(drumbtn[i]), GTK_TOGGLE_BUTTON(drumbtn[0]));
         g_signal_connect(drumbtn[i], "toggled", G_CALLBACK(drum_picked), GINT_TO_POINTER(i + 1));
+        GtkGesture *dc = gtk_gesture_click_new();
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(dc), GTK_PHASE_CAPTURE);
+        g_signal_connect(dc, "pressed", G_CALLBACK(drum_pressed), GINT_TO_POINTER(i + 1));
+        gtk_widget_add_controller(drumbtn[i], GTK_EVENT_CONTROLLER(dc));
         gtk_box_append(GTK_BOX(slots), drumbtn[i]);
     }
     gtk_grid_attach(GTK_GRID(dd), slots, 0, 0, 3, 1);
