@@ -546,6 +546,7 @@ static void activate(GtkApplication *app, gpointer data)
     gtk_widget_set_tooltip_text(wav, "Render the song once through, as the ST plays it, to a WAV file");
     g_signal_connect_swapped(wav, "clicked", G_CALLBACK(ed_export_wav), e);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), wav);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hb), midi_button_new(e));
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
 
     /* maxYMiser's screen: [panel area | buttons] over the channels, the instruments down the right */
@@ -601,6 +602,7 @@ static void activate(GtkApplication *app, gpointer data)
     inst_panel_refresh(e);
     ed_refresh_controls(e);
     update_title(e);
+    midi_start(e);
     if (e->sound)
         ed_status(e, "Return plays the song, # the patterns, Space stops · Space or Right Shift: record · notes on Z-M and Q-P · F1-F8 octave · Help lists the keys");
     else

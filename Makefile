@@ -5,7 +5,9 @@ GTK_CFLAGS := $(shell pkg-config --cflags gtk4 libadwaita-1)
 GTK_LIBS := $(shell pkg-config --libs gtk4 libadwaita-1)
 
 ENGINE := src/model.o src/format.o src/ice.o src/edit.o
-UI := src/main.o src/export.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
+ALSA_CFLAGS := $(shell pkg-config --cflags alsa)
+ALSA_LIBS := $(shell pkg-config --libs alsa)
+UI := src/main.o src/export.o src/midiui.o src/mididev.o src/patternview.o src/songview.o src/instpanel.o src/panels.o src/widgets.o src/audio.o
 DATA := src/replay_data.o src/replay_bin.o
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
 SDL_LIBS := $(shell pkg-config --libs sdl2)
@@ -22,8 +24,8 @@ SOUND := src/engine/st.o src/engine/player.o $(CHIPS) $(MUSASHI_OBJS)
 
 all: mymgtk
 
-mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND)
-	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) -lpthread -lm
+mymgtk: $(ENGINE) $(UI) $(DATA) $(SOUND) src/midi.o
+	$(CC) -o $@ $^ $(GTK_LIBS) $(SDL_LIBS) $(ALSA_LIBS) -lpthread -lm
 
 # the engine has no GTK
 $(ENGINE): %.o: %.c src/model.h src/format.h src/ice.h src/edit.h
@@ -39,14 +41,20 @@ src/replay_bin.c: data/replay/MYM_REPL-1.67.bin tools/bin2c.py
 $(DATA): %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h
-	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) -Isrc -c -o $@ $<
+$(UI): %.o: %.c src/ui.h src/model.h src/format.h src/widgets.h src/edit.h src/audio.h src/engine/player.h src/midi.h
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(SDL_CFLAGS) $(ALSA_CFLAGS) -Isrc -c -o $@ $<
 
 src/engine/player.o: src/engine/player.c src/engine/player.h src/engine/st.h src/format.h src/model.h
 	$(CC) $(CFLAGS) -Isrc -c -o $@ $<
 
 tests/test_format: tests/test_format.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
+
+src/midi.o: src/midi.c src/midi.h
+	$(CC) $(CFLAGS) $(ALSA_CFLAGS) -c -o $@ $<
+
+tests/test_midi: tests/test_midi.c src/midi.o
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ $(ALSA_LIBS)
 
 tests/test_edit: tests/test_edit.c $(ENGINE)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
@@ -88,7 +96,7 @@ $(CHIP_TESTS): tests/%: tests/%.c $(CHIPS)
 	$(CC) $(CFLAGS) -Isrc -o $@ $^ -lm
 
 # MYMGTK_ORIG: the unpacked MYM_V167 folder; MYMGTK_ICE: files maxYMiser packed (repacked byte for byte)
-test: tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
+test: tests/test_midi tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_player tests/test_examples tools/mkexamples
 	rm -rf build/examples; mkdir -p build/examples; tools/mkexamples build/examples >/dev/null
 	diff -r build/examples examples/ --exclude=README.md   # the committed examples are what mkexamples makes
 	tests/test_examples examples
@@ -98,10 +106,11 @@ test: tests/test_format tests/test_edit tests/test_ice $(CHIP_TESTS) tests/test_
 	tests/test_dma
 	tests/test_format
 	tests/test_edit
+	tests/test_midi
 	tests/test_ice $(MYMGTK_ICE) tests/data
 
 clean:
-	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit $(CHIP_TESTS)
+	rm -rf build; rm -f mymgtk src/*.o src/engine/*.o src/replay_data.c src/replay_bin.c tests/test_format tests/test_ice tests/load_corpus tests/test_player tests/play_wav tests/tomys tools/mkexamples tests/test_examples tests/test_edit tests/test_midi $(CHIP_TESTS)
 
 .PHONY: all clean test
 

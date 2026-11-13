@@ -22,4 +22,8 @@ GtkWidget *flat_button(const char *label, const char *tip, GCallback cb, gpointe
 GtkFileDialog *file_dialog_new(const char *title, const char *fallback_folder);
 void file_dialog_used(GFile *file);
 
+/* mymgtk's own settings (~/.config/mymgtk/mymgtk.ini; MYM.CNF stays maxYMiser's) */
+char *setting_get(const char *group, const char *key);      /* g_free it; NULL if not set */
+void setting_set(const char *group, const char *key, const char *value);
+
 #endif
