@@ -42,7 +42,10 @@ static void draw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     static const char *NAMES[4] = {"1", "2", "3", "D"};
     for (int t = 0; t < 4; t++) {
         char lab[80];
-        g_snprintf(lab, sizeof lab, "<span foreground='%s' weight='bold'>%s</span>", F_TEXT, NAMES[t]);
+        if (t == e->songtrack)                   /* the cursor's track: its name lit */
+            palette_fill(cr, C_CURSOR_ROW, 1, v->cw * (0.5 + 4 + 3 * t) - 2, 0, v->cw * 2 + 4, v->ch);
+        g_snprintf(lab, sizeof lab, "<span foreground='%s' weight='bold'>%s</span>",
+                   t == e->songtrack ? "#FFFFFF" : F_FAINT, NAMES[t]);
         pango_layout_set_markup(lay, lab, -1);
         cairo_move_to(cr, v->cw * (0.5 + 4 + 3 * t + 0.5), 0);
         pango_cairo_show_layout(cr, lay);
