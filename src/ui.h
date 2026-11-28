@@ -90,6 +90,7 @@ void ed_stop(Editor *e);
 void ed_jam(Editor *e, int note, int track, gboolean second, int inst);   /* a note as you type it */
 void ed_jam_release(Editor *e, int track, gboolean second);
 void ed_export_wav(Editor *e);
+void ed_export_sndh_demo(Editor *e);    /* an SNDH with a FLAG tag (export.c, sndhflag.h) */
 /* MIDI (midiui.c: the ports; mididev.c: maxYMiser's behaviour) */
 GtkWidget *midi_button_new(Editor *e);
 void midi_start(Editor *e);

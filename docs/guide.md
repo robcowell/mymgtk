@@ -21,7 +21,7 @@ It started from maxYMiser's screen and has been modernised where that helps:
 
 - **The header bar:** undo and redo; the transport (**Song** plays the song, **Pattern** loops the patterns
   shown, **Stop**, **Record**: the keys write notes, the button turns red); the **MIDI** ports, **Export WAV**
-  and the **Examples**.
+  (its menu: **Export SNDH for Demos…**, below) and the **Examples**.
 - **Top left: the panels**, a tab each. Their controls are named in words rather than maxYMiser's
   abbreviations; hover over one for more:
   - **Song:** the song list, its length and where it repeats from, speed, replay rate, normal or jam mode, the
@@ -75,6 +75,17 @@ It started from maxYMiser's screen and has been modernised where that helps:
 
 The **Help** panel lists every key. maxYMiser's are taken by their place on the keyboard, so they sit where they
 did on the ST, whatever your keyboard's layout. Page Up and Page Down stand in for the ST's Help and Undo keys.
+
+## Export SNDH for Demos
+
+**Export SNDH for Demos…** (the arrow beside Export WAV) saves the song as the SNDH that Disk Op. saves (with
+its Time box, never ICE-packed), plus an SNDH `FLAG` tag that tells demo tools, such as STudio's Demo
+Construction Kit, which MFP timers the tune drives (Timers A, B, D: the timer effects allowed in Config, and any
+`Y` effect in the song), and whether it uses STe DMA sound and the LMC1992 (`U`). Without one a demo tool must
+assume a maxYMiser tune uses Timers A, B and D. maxYMiser itself writes no FLAG tag, so this is an export; Disk
+Op.'s save is unchanged, and the song's file stays the one you opened. The tag goes in the header's spare bytes
+after the title or the artist, so one of them must be 15 characters or fewer. Details: `docs/re/formats.md` 6.6.
+From the command line: `make tests/resave; tests/resave --demo SONG.SND OUT.SND` (or `SONG.MYS SONG.MYV OUT.SND`).
 
 ## More
 

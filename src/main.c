@@ -592,9 +592,19 @@ static void activate(GtkApplication *app, gpointer data)
     gtk_widget_set_margin_start(transport, 12);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), transport);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), examples_button(e));
-    GtkWidget *wav = gtk_button_new_with_label("Export WAV");
+    /* Export WAV, and in its menu Export SNDH for Demos (a FLAG tag for demo tools: export.c) */
+    GtkWidget *wav = adw_split_button_new();
+    adw_split_button_set_label(ADW_SPLIT_BUTTON(wav), "Export WAV");
     gtk_widget_set_tooltip_text(wav, "Render the song once through, as the ST plays it, to a WAV file");
     g_signal_connect_swapped(wav, "clicked", G_CALLBACK(ed_export_wav), e);
+    GMenu *xmenu = g_menu_new();
+    g_menu_append(xmenu, "Export SNDH for Demos\u2026", "win.export-demo-sndh");
+    adw_split_button_set_menu_model(ADW_SPLIT_BUTTON(wav), G_MENU_MODEL(xmenu));
+    g_object_unref(xmenu);
+    GSimpleAction *xact = g_simple_action_new("export-demo-sndh", NULL);
+    g_signal_connect_swapped(xact, "activate", G_CALLBACK(ed_export_sndh_demo), e);
+    g_action_map_add_action(G_ACTION_MAP(e->window), G_ACTION(xact));
+    g_object_unref(xact);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), wav);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), midi_button_new(e));
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);

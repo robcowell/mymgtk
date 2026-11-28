@@ -59,6 +59,9 @@ GDK_BACKEND=x11 GDK_DEBUG=no-portals HOME=<scratch>`; drive with `xdotool` (call
   patterns of 8-byte rows, 64-byte instruments, 128-byte sequences, samples) with accessors.
 - `format.[ch]`: loading .MYS, .MYV and maxYMiser SNDH files (the editor's rules: CONV names maxYMiser, the
   data found by its MYM?INST / MYM0TRAK / MYM?DIGI markers, sample pointers followed as the replayer does).
+- `sndhflag.[ch]`: Export SNDH for Demos (mymgtk's own, formats.md 6.6): the normal SNDH plus an SNDH `FLAG` tag
+  (timers from state $24 and `Y` effects, `e` DMA, `l` `U`, `y`) written into the title's (or artist's) zero
+  padding, so nothing moves. Only that explicit export writes it; saving never does.
 - `edit.[ch]`: transpose, volume, remap, copy, expand/shrink, zap, sample gain and sign (no GTK).
 - `ice.[ch]`: Pack-Ice depacking, and packing as the editor packs (a line-by-line port of `sub_35b5c`;
   byte-identical with maxYMiser's own output: keep it so). `replay_data.c` (generated): the 1.67 SNDH code block.

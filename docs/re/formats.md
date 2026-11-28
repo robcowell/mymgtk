@@ -573,6 +573,35 @@ import). Two 2014/2019 tunes don't start in the tool's player (their init doesn'
 exit, `+8` play, `+$C` global volume (d0 0..127), `+$10` play note (d0 note, d1 instrument, d2 channel 0..4),
 `+$14` set next song position, `+$18` demo sync byte. MULTSNDH reads the replay rate from MYS +22 (= state +E).
 
+### 6.6 Export SNDH for Demos: the FLAG tag (mymgtk's own; maxYMiser writes none)
+
+Demo tools (STudio's Demo Construction Kit) read an SNDH `FLAG` tag to learn what a tune drives. maxYMiser 1.67
+writes none, so such a tool has to assume a maxYMiser tune uses MFP Timers A, B and D. **Export SNDH for Demos**
+(the Export WAV button's menu; `tests/resave --demo`) writes the SNDH that saving writes (6.1, 6.2) and then
+`FLAG~<letters>` NUL into the zero padding after the `TITL` text (+34; if that has no room, after the `COMM` text,
++14). No byte of code or data moves, the file is the same length, and every other tag stays at its offset.
+Normal saving never writes the tag, and loading ignores it, so saving an exported file gives the plain SNDH back.
+`src/sndhflag.c`, tested by `tests/test_sndhflag`.
+
+The letters, in alphabetical order (as the SNDH archive writes them for maxYMiser tunes, e.g. `FLAG~abdy`):
+
+| letter | when | source |
+|---|---|---|
+| `a` `b` `d` | MFP Timer A / B / D: state +24 bit 2 / 1 / 0 (YM channel A / B / C, 3.2), ORed with `v & 7` of every `Y` effect (4) in either effect column of the YM tracks of the patterns at song positions `0..length-1` | [R]; in Hatari (STudio `music/sndh_probe.py`) a song with +24 = 0 and no `Y` leaves A, B and D alone, and `3STEDRUM.SND` (+24 = 7) starts all three [V] |
+| `e` | STe DMA sound: state +31 = 1, 2 or 3 (4 is MIDI out) | 2.1 |
+| `l` | the LMC1992: a `U` effect in those patterns | 4 |
+| `y` | the YM: always | |
+
+Timer C is the replay's own (the `TC` tag), so `c` is never written. The letters' meanings (`a`-`d` Timers A-D,
+`e` STe, `l` "lmc", `y` YM2149) are from the SNDH format page, sndh.atari.org/fileformat.php (read 2026-11-28;
+it is now v2.2 and marks `FLAG` as a v2.2 tag, though the archive's files and STudio call it 2.1; no copy is in
+this repository). That page lists each letter as `,"x",0`; the archive's own files concatenate them
+(`FLAG~abdy` NUL), and so does mymgtk. Its DMA-rate digits (`0`-`3` for STe) aren't written.
+
+The title's padding holds 27 − (title length) bytes, the artist's likewise; the longest tag, `FLAG~abdely` NUL, is
+12 bytes, so it fits when the title or the artist has at most 15 characters. Otherwise the export refuses and
+says so (a shorter tag fits a longer title).
+
 ---------------------------------------------------------------------------------------------------
 
 ## 7. Checklist for byte-identical saves

@@ -32,3 +32,4 @@ ymonkey
 tests/test_recipe
 tests/test_starter
 ymonkey.flatpak
+tests/test_sndhflag
