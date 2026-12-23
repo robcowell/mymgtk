@@ -76,6 +76,65 @@ It started from maxYMiser's screen and has been modernised where that helps:
 The **Help** panel lists every key. maxYMiser's are taken by their place on the keyboard, so they sit where they
 did on the ST, whatever your keyboard's layout. Page Up and Page Down stand in for the ST's Help and Undo keys.
 
+## Instruments: square, buzzer and timer
+
+A YM channel can sound from three sources (and noise, which all three channels share):
+
+- **Square:** the YM's ordinary tone, one per channel.
+- **Buzzer:** the YM's hardware envelope, run so fast that it's a waveform. The chip has only one: if several
+  channels want it, C beats B beats A. Its tuning is 16 times coarser than the square's.
+- **Timer:** an MFP timer changing the YM's registers at audio rate: SID voices, sync buzzer, PWM and so on. One per
+  channel, if Config allows it.
+
+Each has a pitch of its own. The **Mixer sequence** says which are heard; the tick boxes (**What each pitch change
+acts on**) say which pitch changes each one follows, and turn no sound on themselves.
+
+### The tick boxes
+
+| Row | The pitch change |
+|---|---|
+| Portamento | `P` glides and `H` slides |
+| Arpeggio | the Arpeggio sequence (semitones) and the `X` effect |
+| Vibrato | the Vibrato sequence (YM period offsets) |
+| Transpose | the `T` effect |
+| Fixed freq | the Fixed sequence: YM periods in place of the note, so every key sounds the same (a step of `FFFF` plays the note). Portamento, arpeggio, transpose and detune are then ignored; vibrato isn't |
+| Fixed detune | the two Fixed detune fields: semitones, then fine (YM period units) |
+
+With nothing ticked a source plays the plain note. For an ordinary instrument tick the first four rows for every
+source it uses, and they stay in tune; leave one out to pull them apart. With Fixed freq and Fixed detune both ticked
+and no Fixed sequence (`00`), the two detune fields together are the fixed period.
+
+### The Mixer sequence
+
+Each step is four hex digits, `NSBT`: **N** noise (0 or 1), **S** square (0 or 1), **B** buzzer (0 off, 1 the Buzzer
+wave field, anything else that waveform) and **T** the timer effect, whose steps are in the **Timer** sequence:
+
+| T | Timer effect | Each step of the Timer sequence |
+|---|---|---|
+| 0 | none | |
+| 1 | sync square: restarts the square (S on) | semitones up (4 steps at most) |
+| 5 | SID: switches the volume | how much quieter than the channel's volume (16 at most) |
+| 9 | PWM: SID with a pulse width (Pulse width, the PWM sequence, the `7` and `9` effects) | as SID, 2 steps |
+| B | sync buzzer: restarts the buzzer (B on) | buzzer waveform (8 at most) |
+| C | sync-buzzer FM (B on) | high byte semitones up, low byte waveform (8 at most) |
+| D | digidrum: the Digidrum sample at the Digidrum rate; the tick boxes don't affect it | |
+| E | buzzer FM (B on) | semitones up (8 at most) |
+| F | square FM (S on) | semitones up (8 at most) |
+
+### Some to try
+
+- **Plain lead:** Mixer `0100`. Only the Square ticks matter.
+- **Buzzer bass:** Mixer `0010`. Only the Buzzer ticks matter.
+- **Square with the buzzer an octave below:** Mixer `0110`, Fixed detune ticked for Buzzer only, its first field an
+  octave down (-0C: the fields are hex).
+- **SID voice:** Mixer `0105`; a Timer sequence of `0000`, `000F` (Length 02, Repeat 00); the same rows ticked for
+  Square and Timer. For a fatter one, tick Fixed detune for Timer only and give it a small fine value: the two drift
+  against each other.
+- **Sync-buzzer sweep:** Mixer `001B`; a Timer sequence of one buzzer waveform (`0008`, say); Arpeggio or Portamento
+  ticked for only one of Buzzer and Timer.
+
+The **Plays:** line under the sequence numbers says which sources the instrument uses.
+
 ## Export SNDH for Demos
 
 **Export SNDH for Demos…** (the arrow beside Export WAV) saves the song as the SNDH that Disk Op. saves (with
