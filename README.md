@@ -44,7 +44,7 @@ Building needs GTK 4, libadwaita, SDL2, ALSA and a clone of Musashi
 (`git clone https://github.com/kstenerud/Musashi ~/code/Musashi`, or `make MUSASHI=<dir>`). `make install`
 installs both programs with the examples, desktop entries and icons; `tools/build-flatpak.sh [mymgtk|ymonkey]
 --install` makes a Flatpak.
-STudio (`~/code/STudio`) opens a demo's maxYMiser tune in mymgtk.
+STudio, a separate Atari ST project, opens a demo's maxYMiser tune in mymgtk.
 
 maxYMiser is © gwEm (Gareth Morris); this is an independent editor for its files. Music made with maxYMiser's
 sound should credit maxYMiser, as its licence asks.
