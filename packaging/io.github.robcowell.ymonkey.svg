@@ -1,13 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="8" y="8" width="112" height="112" rx="20" fill="#20232b"/>
-  <rect x="8" y="8" width="112" height="112" rx="20" fill="none" stroke="#3b4150" stroke-width="2"/>
-  <!-- three voice lanes of clips -->
-  <rect x="20" y="24" width="40" height="18" rx="4" fill="#8cbffa"/>
-  <rect x="64" y="24" width="44" height="18" rx="4" fill="#c2a3f2"/>
-  <rect x="20" y="48" width="88" height="18" rx="4" fill="#8fdb9e"/>
-  <rect x="20" y="72" width="28" height="18" rx="4" fill="#fac773"/>
-  <rect x="52" y="72" width="56" height="18" rx="4" fill="#ed8f99"/>
-  <!-- a square wave under them -->
-  <path d="M16 108 V96 H32 V108 H48 V96 H64 V108 H80 V96 H96 V108 H112" fill="none" stroke="#7fd1ff"
-        stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- ymonkey: SidMonkey's sibling in headphones, on the ST's desktop green, over clips and a square wave -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fc463"/>
+      <stop offset="1" stop-color="#0f7a45"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="8" y="8" width="112" height="112" rx="24"/></clipPath>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#bg)"/>
+  <!-- two lanes of clips, and a square wave -->
+  <g clip-path="url(#tile)">
+    <rect x="8" y="88" width="112" height="32" fill="#20232b"/>
+    <rect x="16" y="93" width="30" height="8" rx="3" fill="#fac773"/>
+    <rect x="50" y="93" width="28" height="8" rx="3" fill="#ed8f99"/>
+    <rect x="82" y="93" width="30" height="8" rx="3" fill="#c2a3f2"/>
+    <path d="M26 114V107H38V114H51V107H64V114H77V107H90V114H102V107" fill="none" stroke="#7fd1ff"
+          stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <!-- the monkey -->
+  <circle cx="27" cy="55" r="14" fill="#8b5429"/>
+  <circle cx="101" cy="55" r="14" fill="#8b5429"/>
+  <circle cx="25" cy="55" r="8" fill="#eab283"/>
+  <circle cx="103" cy="55" r="8" fill="#eab283"/>
+  <circle cx="64" cy="55" r="34" fill="#8b5429"/>
+  <path d="M39 59c0-13 11-20 25-13 14-7 25 0 25 13 0 17-11 27-25 27S39 76 39 59z" fill="#eab283"/>
+  <circle cx="53" cy="55" r="5.5" fill="#20232b"/>
+  <circle cx="75" cy="55" r="5.5" fill="#20232b"/>
+  <circle cx="54.8" cy="53.2" r="1.8" fill="#fff"/>
+  <circle cx="76.8" cy="53.2" r="1.8" fill="#fff"/>
+  <path d="M52 70q12 11 24 0" fill="none" stroke="#20232b" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- headphones -->
+  <path d="M30 50A34.5 34.5 0 0 1 98 50" fill="none" stroke="#20232b" stroke-width="7"/>
+  <rect x="25" y="43" width="12" height="27" rx="6" fill="#20232b"/>
+  <rect x="91" y="43" width="12" height="27" rx="6" fill="#20232b"/>
+  <rect x="29.5" y="49" width="3" height="15" rx="1.5" fill="#7fd1ff"/>
+  <rect x="95.5" y="49" width="3" height="15" rx="1.5" fill="#7fd1ff"/>
 </svg>
